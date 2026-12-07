@@ -22,6 +22,16 @@
       "major_page_faults": 693,
       "finish": "stop",
       "pressure_process_alive": null
+    },
+    {
+      "pressure_gib": 4.0,
+      "engine_args": "",
+      "mem_before": {
+        "total_gib": 15.71,
+        "available_gib": 10.92
+      },
+      "error": "motor encerrou (código -9)",
+      "pressure_process_alive": true
     }
   ]
 }

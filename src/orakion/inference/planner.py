@@ -16,7 +16,8 @@ GIB = 1024**3
 KV_BYTES = {"f16": 2.0, "q8_0": 1.0625, "q4_0": 0.5625}
 RAM_RESERVE_GIB = 2.5  # reserva máxima para o sistema operacional e a aplicação
 RAM_RESERVE_MIN_GIB = 1.25
-MOE_RESIDENT_EXPERT_SHARE = 0.55  # fração dos especialistas que precisa ficar residente no modo mmap (estimativa)
+# calibrado (M-0003): gpt-oss-20b sem repack, com 7 GiB ocupados, manteve 5,87 de 11,28 GiB residentes
+MOE_RESIDENT_EXPERT_SHARE = 0.47
 
 
 def ram_reserve_gib(total_gib: float | None = None) -> float:
@@ -53,8 +54,18 @@ class LaunchPlan:
     reason: str | None = None
     memory_mode: str = "resident"  # resident | mmap-moe (especialistas MoE paginados sob demanda)
 
+    @property
+    def repack(self) -> bool:
+        """Reempacotamento de pesos do llama.cpp para CPU: mais rápido, porém copia os pesos para memória anônima
+        (não liberável pelo sistema). Medido (M-0003): gpt-oss-20b com repack = ~11 GiB anônimos e o motor é
+        encerrado pelo sistema com 4 GiB ocupados por outros programas; sem repack os pesos ficam mapeados do
+        arquivo (0,24 GiB anônimos) e a geração segue mais lenta (4,8 tok/s; 2,7 tok/s com 7 GiB ocupados)."""
+        return self.memory_mode == "resident"
+
     def extra_args(self, mmproj: str | None = None) -> list[str]:
         args = ["-ngl", str(self.n_gpu_layers)]
+        if not self.repack:
+            args += ["--no-repack"]
         if self.n_cpu_moe:
             args += ["--n-cpu-moe", str(self.n_cpu_moe)]
         if self.kv_cache_type != "f16":
@@ -141,8 +152,8 @@ def plan_launch(weights_bytes: int, meta: dict, budget: HardwareBudget, ctx_size
             kv = kv_cache_gib(meta, ctx, kvt)
             need_low = weights * 0.1 + weights * 0.9 * MOE_RESIDENT_EXPERT_SHARE + kv + COMPUTE_OVERHEAD_GIB
             if need_low <= ram:
-                notes = ["memória ajustada: especialistas MoE carregados sob demanda (mmap); a velocidade pode cair "
-                         "se outros programas disputarem a RAM"]
+                notes = ["memória ajustada: pesos mapeados do arquivo, sem reempacotar (--no-repack); cerca de 40% "
+                         "mais lento, mas o sistema pode liberar memória para outros programas sem encerrar o motor"]
                 if ctx < ctx_size:
                     notes.append(f"contexto reduzido de {ctx_size} para {ctx} por memória")
                 return LaunchPlan(True, "cpu", ctx, kvt, est_ram_gib=round(need_low, 2), weights_gib=round(weights, 2),

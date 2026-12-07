@@ -29,8 +29,14 @@ def test_moe_runs_in_mmap_mode_when_ram_is_short_but_dense_does_not():
     gptoss = 12_109_566_624
     full = plan_launch(gptoss, meta_moe, HardwareBudget(16.0, ram_total_gib=15.7), 8192)
     assert full.feasible and full.memory_mode == "resident"
+    assert full.repack and "--no-repack" not in full.extra_args()
+    # 11 GiB disponíveis = 16 GB com ~4 GiB de outros programas: com repack o motor foi encerrado pelo sistema
+    # (medido); o plano precisa manter os pesos mapeados do arquivo
     tight = plan_launch(gptoss, meta_moe, HardwareBudget(11.0, ram_total_gib=15.7), 8192)
-    assert tight.feasible and tight.memory_mode == "mmap-moe" and "sob demanda" in tight.notes[0]
+    assert tight.feasible and tight.memory_mode == "mmap-moe" and "--no-repack" in tight.notes[0]
+    assert not tight.repack and "--no-repack" in tight.extra_args()
+    # 8 GiB disponíveis (7 GiB ocupados): ainda viável sem repack (medido: 2,7 tok/s)
+    assert plan_launch(gptoss, meta_moe, HardwareBudget(8.0, ram_total_gib=15.7), 8192).feasible
     dense = plan_launch(gptoss, {"n_layers": 40, "n_head_kv": 8, "key_length": 128},
                         HardwareBudget(11.0, ram_total_gib=15.7))
     assert not dense.feasible

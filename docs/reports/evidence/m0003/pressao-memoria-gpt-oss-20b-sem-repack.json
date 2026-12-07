@@ -1,0 +1,65 @@
+{
+  "model": "gpt-oss-20b-MXFP4.gguf",
+  "threads": 4,
+  "prompt": "Explique em três frases o que é um backup incremental.",
+  "host": "container Linux 4 vCPU / 15,7 GiB, sem GPU, sem swap",
+  "results": [
+    {
+      "pressure_gib": 0.0,
+      "engine_args": "--no-repack",
+      "mem_before": {
+        "total_gib": 15.71,
+        "available_gib": 14.33
+      },
+      "load_s": 10.7,
+      "request_s": 27.0,
+      "prompt_ms": 8526,
+      "tokens": 92,
+      "tok_s": 4.95,
+      "rss_peak_gib": 11.52,
+      "rss_anon_gib": 0.24,
+      "rss_file_gib": 11.28,
+      "major_page_faults": 248,
+      "finish": "stop",
+      "pressure_process_alive": null
+    },
+    {
+      "pressure_gib": 4.0,
+      "engine_args": "--no-repack",
+      "mem_before": {
+        "total_gib": 15.71,
+        "available_gib": 11.02
+      },
+      "load_s": 14.2,
+      "request_s": 28.4,
+      "prompt_ms": 10773,
+      "tokens": 85,
+      "tok_s": 4.79,
+      "rss_peak_gib": 9.21,
+      "rss_anon_gib": 0.24,
+      "rss_file_gib": 8.9,
+      "major_page_faults": 410514,
+      "finish": "stop",
+      "pressure_process_alive": true
+    },
+    {
+      "pressure_gib": 7.0,
+      "engine_args": "--no-repack",
+      "mem_before": {
+        "total_gib": 15.71,
+        "available_gib": 7.97
+      },
+      "load_s": 9.5,
+      "request_s": 43.4,
+      "prompt_ms": 12111,
+      "tokens": 86,
+      "tok_s": 2.72,
+      "rss_peak_gib": 6.14,
+      "rss_anon_gib": 0.24,
+      "rss_file_gib": 5.87,
+      "major_page_faults": 234784,
+      "finish": "stop",
+      "pressure_process_alive": true
+    }
+  ]
+}
