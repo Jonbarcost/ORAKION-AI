@@ -1,0 +1,45 @@
+{
+  "schema_version": 2,
+  "kind": "candidate",
+  "name": "Qwen3-32B",
+  "family": "qwen3",
+  "tier": "professional",
+  "roles": [
+    "general",
+    "reasoning",
+    "code",
+    "planning",
+    "document"
+  ],
+  "architecture": "qwen3 denso 32B",
+  "format": "gguf",
+  "source": "https://huggingface.co/Qwen/Qwen3-32B-GGUF",
+  "source_revision": "938a7432affaec9157f883a87164e2646ae17555",
+  "license": "apache-2.0",
+  "metadata_queried_at": "2026-12-07",
+  "quantizations": {
+    "Q4_K_M": {
+      "weights_gib": 18.4,
+      "ram_min_estimada_gib": 21.9
+    },
+    "Q5_K_M": {
+      "weights_gib": 21.62,
+      "ram_min_estimada_gib": 25.1
+    },
+    "Q6_K": {
+      "weights_gib": 25.04,
+      "ram_min_estimada_gib": 28.5
+    },
+    "Q8_0": {
+      "weights_gib": 32.43,
+      "ram_min_estimada_gib": 35.9
+    }
+  },
+  "evaluation": {
+    "status": "pending_hardware",
+    "reason": "Não executável em estação cloud-dev (4 vCPU Xeon AVX-512/AMX, 15,7 GiB RAM, sem GPU): pesos Q4 + KV + reserva do sistema excedem a RAM."
+  },
+  "approved": false,
+  "notes": "Prioridade 2. Requer ≥ 24 GiB RAM (Q4) ou GPU 24 GiB.",
+  "procedure": "docs/procedures/instalar-e-avaliar-modelo.md"
+}

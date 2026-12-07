@@ -33,7 +33,7 @@ class ScriptedEngine:
     def version(self):
         return "scripted-1"
 
-    def load(self, model_path, model_sha256):
+    def load(self, model_path, model_sha256, **kwargs):
         self.loaded = model_sha256
 
     def loaded_model(self):

@@ -81,3 +81,44 @@ def test_select_remove_and_rollback(catalog, gguf_file, tmp_path):
     assert not (catalog.models_dir / a.file_path.split("/")[-1]).exists()
     with pytest.raises(NoModelAvailable):
         catalog.selected()
+
+
+def test_evaluation_gate_and_approval(catalog, gguf_file):
+    from orakion.errors import PolicyDenied
+
+    m = catalog.import_file(gguf_file, license="MIT", source="x")
+    assert m.evaluation["status"] == "not_evaluated"
+    with pytest.raises(PolicyDenied):
+        catalog.decide(m.id, "approved", "parece bom o suficiente")
+    rep = {"label": "r1", "config": {"split": "dev", "thinking": False}, "model": {"sha256": m.sha256}, "passed": 8,
+           "total": 10, "pass_rate": 0.8, "by_category": {"raciocinio": {"passed": 4, "total": 5}},
+           "latency_s": {"p50": 1.0}}
+    with pytest.raises(ModelIntegrityError):
+        catalog.attach_evaluation(m.id, {**rep, "model": {"sha256": "0" * 64}})
+    m = catalog.attach_evaluation(m.id, rep)
+    assert m.evaluation["status"] == "evaluated" and m.evaluation["runs"][0]["by_category"]["raciocinio"] == 0.8
+    with pytest.raises(PolicyDenied):  # falta holdout
+        catalog.decide(m.id, "approved", "aprovado pelo dev apenas")
+    catalog.attach_evaluation(m.id, {**rep, "label": "r2", "config": {"split": "holdout", "thinking": False}})
+    m = catalog.decide(m.id, "approved", "aprovado com dev e holdout reais")
+    assert m.evaluation["status"] == "approved" and m.evaluation["decided_by"] == "usr_local"
+
+
+def test_mmproj_and_roles(catalog, gguf_file, tmp_path):
+    proj = make_gguf(tmp_path / "proj.gguf", name="proj", n=16)
+    m = catalog.import_file(gguf_file, license="MIT", source="x", mmproj=proj)
+    assert "vision" in m.roles and m.extra_files[0]["kind"] == "mmproj"
+    assert m.extra_files[0]["path"].startswith(str(catalog.models_dir))
+    assert catalog.verify(m.id)["ok"]
+    with pytest.raises(InvalidRequest):
+        catalog.update_profile(m.id, roles=["general", "telepathy"])
+
+
+def test_split_gguf_requires_all_shards(catalog, tmp_path):
+    a = make_gguf(tmp_path / "M-00001-of-00002.gguf", name="M", n=16)
+    with pytest.raises(InvalidRequest):
+        catalog.import_file(a, license="MIT", source="x")
+    make_gguf(tmp_path / "M-00002-of-00002.gguf", name="M", n=32)
+    m = catalog.import_file(a, license="MIT", source="x")
+    shard = m.extra_files[0]
+    assert shard["kind"] == "shard" and shard["path"].endswith(f"{m.sha256[:16]}-M-00002-of-00002.gguf")

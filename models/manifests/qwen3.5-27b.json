@@ -1,0 +1,50 @@
+{
+  "schema_version": 2,
+  "kind": "candidate",
+  "name": "Qwen3.5-27B",
+  "family": "qwen3.5",
+  "tier": "professional",
+  "roles": [
+    "general",
+    "reasoning",
+    "code",
+    "planning",
+    "document",
+    "vision"
+  ],
+  "architecture": "qwen35 híbrido (SSM + atenção a cada 4 camadas), denso 27B",
+  "format": "gguf",
+  "source": "https://huggingface.co/unsloth/Qwen3.5-27B-GGUF",
+  "source_revision": "3221f178a6b842d04f1fb42f1c413534adcc0a6a",
+  "license": "apache-2.0",
+  "metadata_queried_at": "2026-12-07",
+  "quantizations": {
+    "Q4_K_M": {
+      "weights_gib": 15.59,
+      "ram_min_estimada_gib": 19.1
+    },
+    "Q5_K_M": {
+      "weights_gib": 18.26,
+      "ram_min_estimada_gib": 21.8
+    },
+    "Q6_K": {
+      "weights_gib": 20.91,
+      "ram_min_estimada_gib": 24.4
+    },
+    "Q8_0": {
+      "weights_gib": 26.63,
+      "ram_min_estimada_gib": 30.1
+    },
+    "UD-IQ3_XXS": {
+      "weights_gib": 10.72,
+      "ram_min_estimada_gib": 14.2
+    }
+  },
+  "evaluation": {
+    "status": "pending_hardware",
+    "reason": "Não executável em estação cloud-dev (4 vCPU Xeon AVX-512/AMX, 15,7 GiB RAM, sem GPU): pesos Q4 + KV + reserva do sistema excedem a RAM."
+  },
+  "approved": false,
+  "notes": "Prioridade 1 da determinação. Q4_K_M exige ~19 GiB RAM total (CPU) ou GPU ≥ 16 GiB com offload parcial. IQ3_XXS (10,7 GiB) caberia aqui apenas como teste exploratório rotulado, sem valor de aprovação.",
+  "procedure": "docs/procedures/instalar-e-avaliar-modelo.md"
+}

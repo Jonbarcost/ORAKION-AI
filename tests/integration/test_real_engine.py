@@ -34,6 +34,12 @@ def ctx(tmp_path_factory):
     c.close()
 
 
+def _engine(ctx):
+    res = ctx.pool.resident()
+    assert len(res) == 1, res
+    return ctx.pool.engine_of(res[0]["sha256"])
+
+
 def ask(ctx, text, **kw):
     evs = list(ctx.chat.chat(text, **kw))
     return evs, "".join(e["text"] for e in evs if e["type"] == "delta")
@@ -85,18 +91,19 @@ def test_conversation_context_is_used(ctx):
 
 def test_crash_recovery_restarts_engine(ctx):
     ask(ctx, "oi", mode="instantaneo")
-    before = ctx.engine.crash_count
-    ctx.engine.kill_for_test()
+    eng = _engine(ctx)
+    before = eng.crash_count
+    eng.kill_for_test()
     evs, text = ask(ctx, "Responda somente: funcionando", mode="instantaneo")
     assert evs[-1]["status"] == "succeeded" and text.strip()
-    assert ctx.engine.crash_count == before + 1
+    assert eng.crash_count == before + 1
 
 
 def test_engine_requires_its_private_key(ctx):
     import httpx
 
     ask(ctx, "oi", mode="instantaneo")
-    port = ctx.engine._port
+    port = _engine(ctx)._port
     r = httpx.post(f"http://127.0.0.1:{port}/v1/chat/completions", json={"messages": [{"role": "user",
                                                                                          "content": "x"}]})
     assert r.status_code == 401

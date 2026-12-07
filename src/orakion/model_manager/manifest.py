@@ -12,7 +12,7 @@ GGUF_MAGIC = b"GGUF"
 
 
 class ModelManifest(BaseModel):
-    schema_version: int = 1
+    schema_version: int = 2
     id: str | None = None
     name: str
     format: str = "gguf"
@@ -34,6 +34,15 @@ class ModelManifest(BaseModel):
     compatibility: dict = Field(default_factory=lambda: {"engine": "llama.cpp"})
     requirements: dict = Field(default_factory=dict)
     benchmarks: list[dict] = Field(default_factory=list)
+    # ---- v2: arquitetura multimodelos (Professional)
+    family: str | None = None
+    tier: str | None = Field(default=None, description="lite | standard | professional | enterprise")
+    roles: list[str] = Field(default_factory=lambda: ["general"],
+                             description="general, reasoning, code, planning, document, vision, tools, fallback")
+    architecture_meta: dict = Field(default_factory=dict, description="camadas, cabeças KV, especialistas (MoE)")
+    extra_files: list[dict] = Field(default_factory=list, description="fragmentos GGUF e projetor visual (mmproj)")
+    evaluation: dict = Field(default_factory=lambda: {"status": "not_evaluated"},
+                             description="resumo do ORAKION LAB; aprovação só com avaliação real")
     file_path: str | None = None
     managed: bool = True
     imported_at: str | None = None
@@ -84,7 +93,22 @@ def read_gguf_metadata(path: Path) -> dict:
     size_label = _field_value(reader, "general.size_label")
     if not size_label and n_params:
         size_label = f"{n_params / 1e9:.2f}B" if n_params >= 1e8 else f"{n_params / 1e6:.1f}M"
+    def a(key):
+        return _field_value(reader, f"{arch}.{key}") if arch else None
+
     meta = {
+        "type": _field_value(reader, "general.type"),
+        "n_layers": a("block_count"),
+        "n_embd": a("embedding_length"),
+        "n_head": a("attention.head_count"),
+        "n_head_kv": a("attention.head_count_kv"),
+        "key_length": a("attention.key_length"),
+        "value_length": a("attention.value_length"),
+        "expert_count": a("expert_count"),
+        "expert_used_count": a("expert_used_count"),
+        "full_attention_interval": a("full_attention_interval"),
+        "sliding_window": a("attention.sliding_window"),
+        "has_vision_encoder": _field_value(reader, "clip.has_vision_encoder"),
         "name": _field_value(reader, "general.name"),
         "architecture": arch,
         "quantization": quant,
@@ -95,5 +119,4 @@ def read_gguf_metadata(path: Path) -> dict:
         "chat_template": "tokenizer.chat_template" in reader.fields,
         "license": _field_value(reader, "general.license"),
     }
-    del reader
     return meta

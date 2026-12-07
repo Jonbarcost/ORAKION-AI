@@ -1,0 +1,32 @@
+{
+  "schema_version": 2,
+  "kind": "candidate",
+  "name": "gemma-4-26B-A4B-it",
+  "family": "gemma4",
+  "tier": "professional",
+  "roles": [
+    "general",
+    "reasoning",
+    "vision",
+    "document"
+  ],
+  "architecture": "MoE 26B total / 4B ativos",
+  "format": "gguf",
+  "source": "https://huggingface.co/ggml-org/gemma-4-26B-A4B-it-GGUF",
+  "source_revision": "1ca99aae748b4b01f609fa51eb23682ee5f00b85",
+  "license": "apache-2.0",
+  "metadata_queried_at": "2026-12-07",
+  "quantizations": {
+    "Q8_0": {
+      "weights_gib": 25.89,
+      "ram_min_estimada_gib": 29.4
+    }
+  },
+  "evaluation": {
+    "status": "pending_hardware",
+    "reason": "Não executável em estação cloud-dev (4 vCPU Xeon AVX-512/AMX, 15,7 GiB RAM, sem GPU): pesos Q4 + KV + reserva do sistema excedem a RAM."
+  },
+  "approved": false,
+  "notes": "Investigação. Repositório ggml-org publica só Q8_0 (25 GiB); quantizações menores exigiriam outra origem a verificar.",
+  "procedure": "docs/procedures/instalar-e-avaliar-modelo.md"
+}

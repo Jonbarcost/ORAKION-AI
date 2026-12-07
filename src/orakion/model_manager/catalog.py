@@ -4,14 +4,37 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 from pathlib import Path
 
-from orakion.errors import InvalidRequest, ModelIntegrityError, NoModelAvailable, NotFound
+from orakion.errors import InvalidRequest, ModelIntegrityError, NoModelAvailable, NotFound, PolicyDenied
 from orakion.guardian.audit import AuditLog
+from orakion.inference.profiles import detect_family
 from orakion.model_manager.manifest import ModelManifest, check_magic, read_gguf_metadata
 from orakion.storage.db import Database
 from orakion.util import new_id, sha256_file, utc_now
+
+VALID_ROLES = {"general", "reasoning", "code", "planning", "document", "vision", "tools", "fallback"}
+VALID_TIERS = {"lite", "standard", "professional", "enterprise"}
+_SHARD = re.compile(r"^(?P<base>.+)-(?P<idx>\d{5})-of-(?P<n>\d{5})\.gguf$")
+
+
+def shard_siblings(first: Path) -> list[Path]:
+    """Para GGUF fragmentado (`-00001-of-0000N.gguf`), retorna os demais fragmentos; exige todos presentes."""
+    m = _SHARD.match(first.name)
+    if not m:
+        return []
+    if m["idx"] != "00001":
+        raise InvalidRequest("Importe o primeiro fragmento (-00001-of-...).")
+    n = int(m["n"])
+    out = []
+    for i in range(2, n + 1):
+        p = first.with_name(f"{m['base']}-{i:05d}-of-{m['n']}.gguf")
+        if not p.is_file() or p.is_symlink():
+            raise InvalidRequest(f"Fragmento ausente: {p.name}")
+        out.append(p)
+    return out
 
 
 class ModelCatalog:
@@ -64,7 +87,8 @@ class ModelCatalog:
     def import_file(self, path: Path | str, *, license: str, source: str, name: str | None = None,
                     expected_sha256: str | None = None, copy: bool = True, license_url: str | None = None,
                     source_revision: str | None = None, redistribution_allowed: bool | None = None,
-                    actor: str = "usr_local") -> ModelManifest:
+                    actor: str = "usr_local", roles: list[str] | None = None, tier: str | None = None,
+                    mmproj: Path | str | None = None) -> ModelManifest:
         src = Path(path)
         if src.is_symlink():
             raise InvalidRequest("Importação de link simbólico recusada; informe o arquivo real.")
@@ -84,6 +108,20 @@ class ModelCatalog:
             return self._row_to_manifest(existing)
 
         meta = read_gguf_metadata(src)
+        if meta.get("type") == "mmproj":
+            raise InvalidRequest("Arquivo é um projetor visual (mmproj); importe-o com --mmproj junto do modelo.")
+        extra: list[tuple[str, Path]] = [("shard", p) for p in shard_siblings(src)]
+        if mmproj:
+            mp = Path(mmproj)
+            if mp.is_symlink() or not mp.is_file():
+                raise InvalidRequest(f"Projetor visual inválido: {mp}")
+            check_magic(mp)
+            extra.append(("mmproj", mp))
+        extra_meta = []
+        for kind, p in extra:
+            check_magic(p)
+            extra_meta.append({"kind": kind, "name": p.name, "sha256": sha256_file(p), "size_bytes": p.stat().st_size,
+                               "src": p})
         dest = src.resolve()
         if copy:
             self.models_dir.mkdir(parents=True, exist_ok=True)
@@ -94,17 +132,37 @@ class ModelCatalog:
                 tmp.unlink(missing_ok=True)
                 raise ModelIntegrityError("Cópia divergente do original (falha de E/S).")
             os.replace(tmp, dest)
+            for e in extra_meta:
+                target = self.models_dir / f"{digest[:16]}-{e['name']}" if e["kind"] == "mmproj" else \
+                    dest.parent / e["name"].replace(src.name.split("-00001-of-")[0], dest.name.split("-00001-of-")[0])
+                tmp2 = target.with_suffix(target.suffix + ".partial")
+                shutil.copyfile(e["src"], tmp2)
+                if sha256_file(tmp2) != e["sha256"]:
+                    tmp2.unlink(missing_ok=True)
+                    raise ModelIntegrityError(f"Cópia divergente: {e['name']}")
+                os.replace(tmp2, target)
+                e["path"] = str(target)
+        for e in extra_meta:
+            e.setdefault("path", str(Path(e["src"]).resolve()))
+            e.pop("src", None)
 
         mid = existing["id"] if existing else new_id("mdl")
+        family = detect_family(meta.get("architecture"), meta.get("name"))
+        total_size = src.stat().st_size + sum(e["size_bytes"] for e in extra_meta if e["kind"] == "shard")
+        arch_meta = {k: meta.get(k) for k in ("n_layers", "n_embd", "n_head", "n_head_kv", "key_length",
+                                              "value_length", "expert_count", "expert_used_count",
+                                              "full_attention_interval", "sliding_window", "n_params")}
+        auto_roles = roles or (["general"] + (["vision"] if any(e["kind"] == "mmproj" for e in extra_meta) else []))
         manifest = ModelManifest(
             id=mid, name=name or meta.get("name") or src.stem, architecture=meta.get("architecture"),
             parameters=meta.get("parameters"), quantization=meta.get("quantization"),
             context_length=meta.get("context_length"), tokenizer=meta.get("tokenizer"),
-            chat_template=bool(meta.get("chat_template")), sha256=digest, size_bytes=src.stat().st_size,
+            chat_template=bool(meta.get("chat_template")), sha256=digest, size_bytes=total_size,
+            family=family, tier=tier, roles=auto_roles, architecture_meta=arch_meta, extra_files=extra_meta,
             license=license, license_url=license_url, source=source, source_revision=source_revision,
             redistribution_allowed=redistribution_allowed, file_path=str(dest), managed=copy,
             imported_at=utc_now(),
-            requirements={"min_ram_gib": round(src.stat().st_size / 1024**3 * 1.1 + 1.0, 1)},
+            requirements={"min_ram_gib_cpu_ctx4096": round(total_size / 1024**3 + 1.1, 1)},
         )
         if meta.get("license") and meta["license"] != license:
             manifest.notes.append(f"Licença declarada no GGUF: {meta['license']}")
@@ -142,7 +200,8 @@ class ModelCatalog:
             new_status, ok, actual = "missing", False, None
         else:
             actual = sha256_file(p)
-            ok = actual == m.sha256
+            ok = actual == m.sha256 and all(
+                Path(e["path"]).is_file() and sha256_file(e["path"]) == e["sha256"] for e in m.extra_files)
             new_status = "ready" if ok else "corrupt"
         self.db.execute("UPDATE model_manifests SET status=? WHERE id=? AND status != 'removed'",
                         (new_status, model_id))
@@ -157,9 +216,72 @@ class ModelCatalog:
             p = Path(m.file_path)
             if p.is_file() and p.resolve().parent == self.models_dir.resolve():
                 p.unlink()
+            for e in m.extra_files:
+                q = Path(e.get("path", ""))
+                if q.is_file() and q.resolve().parent == self.models_dir.resolve():
+                    q.unlink()
         self.db.execute("UPDATE model_manifests SET status='removed', selected=0 WHERE id=?", (model_id,))
         self._audit("model.remove", "allow", model_id, "succeeded", {"deleted_file": delete_file and m.managed},
                     actor)
+
+    def update_profile(self, model_id: str, *, roles: list[str] | None = None,
+                       tier: str | None = None) -> ModelManifest:
+        m = self.get(model_id)
+        if roles is not None:
+            bad = set(roles) - VALID_ROLES
+            if bad:
+                raise InvalidRequest(f"Papéis inválidos: {sorted(bad)}. Válidos: {sorted(VALID_ROLES)}")
+            m.roles = roles
+        if tier is not None:
+            if tier not in VALID_TIERS:
+                raise InvalidRequest(f"Nível inválido: {tier}")
+            m.tier = tier
+        self.db.execute("UPDATE model_manifests SET manifest_json=? WHERE id=?", (m.model_dump_json(), model_id))
+        self._audit("model.profile", "allow", model_id, "succeeded", {"roles": m.roles, "tier": m.tier})
+        return m
+
+    def attach_evaluation(self, model_id: str, report: dict) -> ModelManifest:
+        """Anexa um relatório real do ORAKION LAB. Recusa relatório de outro arquivo (SHA-256 diferente)."""
+        m = self.get(model_id)
+        if report.get("model", {}).get("sha256") != m.sha256:
+            raise ModelIntegrityError("Relatório do LAB pertence a outro arquivo de modelo (SHA-256 diverge).")
+        if not report.get("total"):
+            raise InvalidRequest("Relatório sem cenários executados.")
+        runs = [r for r in m.evaluation.get("runs", []) if r.get("label") != report.get("label")]
+        runs.append({"label": report.get("label"), "lab_version": report.get("lab_version"),
+                     "scenario_sha256": report.get("scenario_sha256"), "split": report["config"].get("split"),
+                     "thinking": report["config"].get("thinking"), "effort": report["config"].get("effort"),
+                     "run_at": report.get("run_at"), "passed": report["passed"], "total": report["total"],
+                     "pass_rate": report["pass_rate"], "wilson95": report.get("wilson95"),
+                     "by_category": {k: round(v["passed"] / v["total"], 3) for k, v in report["by_category"].items()},
+                     "gen_tps_mean": report.get("gen_tps_mean"), "latency_p50_s": report["latency_s"]["p50"],
+                     "peak_rss_gib": report.get("peak_rss_gib"), "hardware": report.get("hardware")})
+        status = m.evaluation.get("status")
+        m.evaluation = {**m.evaluation, "runs": runs,
+                        "status": status if status in ("approved", "rejected") else "evaluated"}
+        self.db.execute("UPDATE model_manifests SET manifest_json=? WHERE id=?", (m.model_dump_json(), model_id))
+        self._audit("model.evaluation", "allow", model_id, "attached", {"label": report.get("label"),
+                                                                        "pass_rate": report["pass_rate"]})
+        return m
+
+    def decide(self, model_id: str, decision: str, justification: str, actor: str = "usr_local") -> ModelManifest:
+        """Aprovação/rejeição é decisão humana registrada; aprovação exige avaliação real no LAB (dev + holdout)."""
+        if decision not in ("approved", "rejected"):
+            raise InvalidRequest("Decisão deve ser 'approved' ou 'rejected'.")
+        if not justification or len(justification.strip()) < 10:
+            raise InvalidRequest("Justificativa obrigatória (mínimo 10 caracteres).")
+        m = self.get(model_id)
+        runs = m.evaluation.get("runs", [])
+        if decision == "approved":
+            splits = {r.get("split") for r in runs}
+            if not {"dev", "holdout"} <= splits:
+                raise PolicyDenied("Aprovação recusada: o modelo precisa de avaliação real no LAB nos splits dev e "
+                                   "holdout. Modelos não avaliados não podem ser declarados aprovados.")
+        m.evaluation = {**m.evaluation, "status": decision, "decided_by": actor, "decided_at": utc_now(),
+                        "justification": justification.strip()}
+        self.db.execute("UPDATE model_manifests SET manifest_json=? WHERE id=?", (m.model_dump_json(), model_id))
+        self._audit(f"model.{decision}", "allow", model_id, decision, {"justification": justification[:200]}, actor)
+        return m
 
     def add_benchmark(self, model_id: str, result: dict) -> None:
         m = self.get(model_id)

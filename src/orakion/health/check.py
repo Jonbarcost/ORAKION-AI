@@ -34,14 +34,17 @@ def run_checks(ctx, deep: bool = False) -> dict:
     if eh.get("engine") == "indisponível":
         add("engine", "fail", eh.get("reason"))
     else:
-        add("engine", "ok", f"{eh.get('version')} | processo {'ativo' if eh.get('alive') else 'sob demanda'}")
+        res = eh.get("resident") or []
+        add("engine", "ok", f"{eh.get('version')} | {len(res)} modelo(s) residente(s) | orçamento RAM "
+                            f"{eh.get('ram_budget_gib')} GiB, VRAM {eh.get('vram_budget_gib')} GiB")
 
     try:
         m = ctx.catalog.selected()
         p = Path(m.file_path or "")
         if not p.is_file():
             add("model", "fail", f"arquivo ausente: {p}")
-        elif p.stat().st_size != m.size_bytes:
+        elif p.stat().st_size + sum(e["size_bytes"] for e in m.extra_files if e.get("kind") == "shard") \
+                != m.size_bytes:
             add("model", "fail", "tamanho divergente do manifesto (corrompido?)")
         elif deep:
             r = ctx.catalog.verify(m.id)

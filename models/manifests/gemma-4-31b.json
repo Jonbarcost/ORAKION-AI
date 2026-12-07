@@ -1,0 +1,32 @@
+{
+  "schema_version": 2,
+  "kind": "candidate",
+  "name": "gemma-4-31B-it",
+  "family": "gemma4",
+  "tier": "enterprise",
+  "roles": [
+    "general",
+    "reasoning",
+    "vision",
+    "document"
+  ],
+  "architecture": "denso 31B",
+  "format": "gguf",
+  "source": "https://huggingface.co/ggml-org/gemma-4-31B-it-GGUF",
+  "source_revision": "f39d380138390ea246513ff0f087352f3cfc3a1b",
+  "license": "apache-2.0",
+  "metadata_queried_at": "2026-12-07",
+  "quantizations": {
+    "Q8_0": {
+      "weights_gib": 32.41,
+      "ram_min_estimada_gib": 35.9
+    }
+  },
+  "evaluation": {
+    "status": "pending_hardware",
+    "reason": "Não executável em estação cloud-dev (4 vCPU Xeon AVX-512/AMX, 15,7 GiB RAM, sem GPU): pesos Q4 + KV + reserva do sistema excedem a RAM."
+  },
+  "approved": false,
+  "notes": "Investigação. Somente Q8_0 (30,4 GiB) nesta origem.",
+  "procedure": "docs/procedures/instalar-e-avaliar-modelo.md"
+}

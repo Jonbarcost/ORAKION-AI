@@ -234,6 +234,11 @@ class ChatPage(QWidget):
                 self._render_timer.start()
         elif t in ("status", "notice"):
             self.meta.setText(ev["text"])
+        elif t == "route":
+            self.meta.setText(f"{ev['model']} · {ev['device']}" + (" · raciocínio" if ev.get("thinking") else ""))
+            self.meta.setToolTip(ev["reason"])
+        elif t == "reasoning":
+            self.meta.setText(f"Raciocinando… {ev['chars']} caracteres")
         elif t == "done":
             last["status"] = "complete" if ev["status"] == "succeeded" else ev["status"]
             mt = ev.get("metrics") or {}
@@ -495,8 +500,12 @@ class MainWindow(QMainWindow):
         self.st_core.setText("Núcleo: ativo" if eng.get("engine") != "indisponível" else "Núcleo: motor ausente")
         try:
             m = self.ctx.catalog.selected()
-            loaded = "carregado" if self.ctx.engine.loaded_model() == m.sha256 else "sob demanda"
-            self.st_model.setText(f"Modelo: {m.name} ({loaded})")
+            res = eng.get("resident") or []
+            names = {x.sha256: x.name for x in self.ctx.catalog.ready_models()}
+            loaded = ", ".join(names.get(r["sha256"], "?") for r in res) or "nenhum carregado"
+            n_ready = len(names)
+            self.st_model.setText(f"Modelos: {n_ready} prontos · residentes: {loaded}")
+            self.st_model.setToolTip(f"Selecionado (roteamento manual): {m.name}")
         except OrakionError:
             self.st_model.setText("Modelo: nenhum")
         self.st_net.setText(offline_status()["label"])

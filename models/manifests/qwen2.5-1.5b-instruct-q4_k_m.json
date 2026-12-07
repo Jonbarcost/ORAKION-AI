@@ -12,7 +12,12 @@
   "redistribution_allowed": true,
   "source": "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF",
   "source_revision": "91cad51170dc346986eccefdc2dd33a9da36ead9",
-  "role": "Modelo de desenvolvimento F1 (perfil Lite/Standard em CPU). Candidato, não obrigação; 7–8B a avaliar no LAB.",
+  "role": "Referência de engenharia, perfil Lite e contingência (determinação de 2026-12-07). Não é o modelo principal.",
   "obtained_at": "2026-12-07",
-  "verified": "SHA-256 local igual ao x-linked-etag publicado pela origem"
+  "verified": "SHA-256 local igual ao x-linked-etag publicado pela origem",
+  "tier": "lite",
+  "roles": [
+    "general",
+    "fallback"
+  ]
 }

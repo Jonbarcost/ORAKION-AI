@@ -67,6 +67,8 @@ def cmd_models(args) -> int:
             expected = args.sha256
             license_, source, rev, lic_url, redis = args.license, args.source, None, None, None
             name = args.name
+            roles = args.roles.split(",") if args.roles else None
+            tier = args.tier
             if args.manifest:
                 man = json.loads(Path(args.manifest).read_text(encoding="utf-8"))
                 expected = expected or man.get("sha256")
@@ -75,13 +77,19 @@ def cmd_models(args) -> int:
                 name = name or man.get("name")
                 rev, lic_url, redis = man.get("source_revision"), man.get("license_url"), \
                     man.get("redistribution_allowed")
+                roles = roles or man.get("roles")
+                tier = tier or man.get("tier")
+                if not expected:
+                    print("AVISO: manifesto sem SHA-256 do arquivo; informe --sha256 publicado pela origem.",
+                          file=sys.stderr)
             if not license_ or not source:
                 print("Informe --license e --source (ou --manifest).", file=sys.stderr)
                 return 2
             print("Verificando SHA-256 e metadados GGUF…")
             m = ctx.catalog.import_file(args.path, license=license_, source=source, name=name,
                                         expected_sha256=expected, copy=not args.link, license_url=lic_url,
-                                        source_revision=rev, redistribution_allowed=redis)
+                                        source_revision=rev, redistribution_allowed=redis, mmproj=args.mmproj,
+                                        roles=roles, tier=tier)
             print(f"Importado: {m.id} | {m.name} | {m.architecture} {m.parameters} {m.quantization} | "
                   f"sha256={m.sha256[:16]}… | licença={m.license}")
         elif args.models_cmd == "list":
@@ -109,6 +117,27 @@ def cmd_models(args) -> int:
         elif args.models_cmd == "remove":
             ctx.catalog.remove(args.id, delete_file=not args.keep_file)
             print(f"Removido: {args.id}")
+        elif args.models_cmd == "profile":
+            m = ctx.catalog.update_profile(args.id, roles=args.roles.split(",") if args.roles else None,
+                                           tier=args.tier)
+            print(f"{m.name}: papéis={m.roles} nível={m.tier}")
+        elif args.models_cmd == "attach-eval":
+            m = ctx.catalog.attach_evaluation(args.id, json.loads(Path(args.report).read_text(encoding="utf-8")))
+            print(f"{m.name}: avaliação anexada ({len(m.evaluation['runs'])} execuções, status "
+                  f"{m.evaluation['status']})")
+        elif args.models_cmd == "decide":
+            m = ctx.catalog.decide(args.id, args.decision, args.why)
+            print(f"{m.name}: {m.evaluation['status']}")
+        elif args.models_cmd == "plan":
+            from orakion.app import engine_has_gpu, hardware_budget
+            from orakion.inference.planner import plan_launch
+
+            m = ctx.catalog.get(args.id)
+            binary = ctx.config.resolve_llama_server()
+            gpu = bool(binary) and engine_has_gpu(binary)
+            mm = sum(e["size_bytes"] for e in m.extra_files if e.get("kind") == "mmproj")
+            _print_json(plan_launch(m.size_bytes, m.architecture_meta, hardware_budget(gpu),
+                                    args.ctx or ctx.config.engine.ctx_size, extra_weights_bytes=mm).__dict__)
         elif args.models_cmd == "show":
             _print_json(ctx.catalog.get(args.id).model_dump())
         return 0
@@ -157,6 +186,10 @@ def _run_stream(ctx, text, session_id, mode, quiet=False, seed=None) -> tuple[di
             sys.stdout.flush()
         elif t in ("notice", "status") and not quiet:
             print(f"[{ev['text']}]", file=sys.stderr)
+        elif t == "route" and not quiet:
+            print(f"[roteamento: {ev['reason']}]", file=sys.stderr)
+        elif t == "reasoning" and not quiet:
+            print(f"\r[raciocinando… {ev['chars']} caracteres]", end="", file=sys.stderr, flush=True)
         elif t == "error":
             print(f"\n[erro {ev['code']}] {ev['message']}", file=sys.stderr)
             done = ev
@@ -248,34 +281,60 @@ def cmd_sessions(args) -> int:
 
 
 def cmd_bench(args) -> int:
+    from orakion.app import hardware_budget
     from orakion.hardware.detect import detect
     from orakion.inference.base import CancelToken, ChatMessage, GenerationParams
+    from orakion.inference.planner import plan_launch
     from orakion.util import utc_now
 
     ctx = _ctx(args)
     try:
-        m = ctx.catalog.selected()
-        ctx.engine.load(m.file_path, m.sha256)
-        prompt = [ChatMessage("user", "Escreva um parágrafo técnico sobre redes de computadores.")]
+        m = ctx.catalog.get(args.model) if args.model else ctx.catalog.selected()
+        mmproj = next((e["path"] for e in m.extra_files if e.get("kind") == "mmproj"), None)
+        plan = plan_launch(m.size_bytes, m.architecture_meta, hardware_budget(False), ctx.config.engine.ctx_size)
+        if not plan.feasible:
+            print(f"[inviável] {plan.reason}", file=sys.stderr)
+            return 1
         runs = []
-        for _ in range(args.runs):
-            usage = timings = None
-            for ev in ctx.engine.stream_chat(prompt, GenerationParams(max_tokens=args.tokens, temperature=0.0,
-                                                                      seed=42), CancelToken()):
-                if ev.kind == "done":
-                    usage, timings = ev.usage, ev.timings
-            runs.append({"prompt_tps": round(timings["prompt_per_second"], 2),
-                         "gen_tps": round(timings["predicted_per_second"], 2),
-                         "completion_tokens": usage["completion_tokens"]})
+        with ctx.pool.acquire(m.sha256, m.file_path, plan, mmproj) as eng:
+            for i in range(args.runs):
+                usage = timings = None
+                # prefixo distinto por execução: evita medir o cache de prompt como processamento real
+                prompt = [ChatMessage("user", f"[execução {i + 1}] Escreva um parágrafo técnico sobre redes.")]
+                params = GenerationParams(max_tokens=args.tokens, temperature=0.0, seed=42, thinking=False)
+                for ev in eng.stream_chat(prompt, params, CancelToken()):
+                    if ev.kind == "done":
+                        usage, timings = ev.usage, ev.timings
+                runs.append({"prompt_tokens": usage.get("prompt_tokens"), "prompt_cached": timings.get("cache_n"),
+                             "prompt_tps": round(timings["prompt_per_second"], 2),
+                             "gen_tps": round(timings["predicted_per_second"], 2),
+                             "completion_tokens": usage["completion_tokens"]})
+            version = eng.version()
         hw = detect()
-        result = {"at": utc_now(), "tokens": args.tokens, "runs": runs,
+        result = {"at": utc_now(), "model": m.name, "tokens": args.tokens, "runs": runs,
                   "gen_tps_mean": round(sum(r["gen_tps"] for r in runs) / len(runs), 2),
-                  "engine_version": ctx.engine.version(), "threads": ctx.engine.health().get("threads"),
-                  "ctx_size": ctx.config.engine.ctx_size,
+                  "engine_version": version, "device": plan.device, "ctx_size": plan.ctx_size,
                   "hardware": {"cpu": hw.cpu_model, "cores": hw.cpu_physical_cores, "ram_gib": hw.ram_total_gib,
                                "gpu": [g.name for g in hw.gpus]}}
         ctx.catalog.add_benchmark(m.id, result)
         _print_json(result)
+        return 0
+    finally:
+        ctx.close()
+
+
+def cmd_route(args) -> int:
+    from orakion.app import hardware_budget
+    from orakion.core.classifier import classify
+    from orakion.inference.router import route
+
+    ctx = _ctx(args)
+    try:
+        prof = classify(args.text, args.mode)
+        d = route(ctx.catalog, ctx.config.engine.ctx_size, profile=prof, budget=hardware_budget(False), mode=args.mode,
+                  manual=ctx.config.routing_mode == "manual")
+        _print_json({"task": prof.__dict__, "chosen": d.model.name, "reason": d.reason, "thinking": d.thinking,
+                     "plan": d.plan.__dict__, "fallback": d.fallback, "notice": d.notice, "considered": d.considered})
         return 0
     finally:
         ctx.close()
@@ -364,6 +423,23 @@ def build_parser() -> argparse.ArgumentParser:
     mi.add_argument("--sha256", help="SHA-256 esperado (recusa se divergir)")
     mi.add_argument("--manifest", help="Manifesto JSON versionado (models/manifests/*.json)")
     mi.add_argument("--link", action="store_true", help="Referenciar no local em vez de copiar")
+    mi.add_argument("--mmproj", help="Projetor visual (mmproj GGUF) do mesmo modelo")
+    mi.add_argument("--roles", help="Papéis separados por vírgula (general,reasoning,code,planning,document,vision)")
+    mi.add_argument("--tier", choices=["lite", "standard", "professional", "enterprise"])
+    mp = ms.add_parser("profile", help="Define papéis e nível do modelo")
+    mp.add_argument("id")
+    mp.add_argument("--roles")
+    mp.add_argument("--tier", choices=["lite", "standard", "professional", "enterprise"])
+    me = ms.add_parser("attach-eval", help="Anexa relatório real do ORAKION LAB")
+    me.add_argument("id")
+    me.add_argument("report")
+    md = ms.add_parser("decide", help="Aprova/rejeita (exige avaliação real dev+holdout para aprovar)")
+    md.add_argument("id")
+    md.add_argument("decision", choices=["approved", "rejected"])
+    md.add_argument("--why", required=True)
+    mpl = ms.add_parser("plan", help="Mostra o plano de execução (CPU/GPU/híbrido) neste hardware")
+    mpl.add_argument("id")
+    mpl.add_argument("--ctx", type=int)
     ml = ms.add_parser("list")
     ml.add_argument("--all", action="store_true")
     ml.add_argument("--json", action="store_true")
@@ -401,9 +477,15 @@ def build_parser() -> argparse.ArgumentParser:
     sx.add_argument("--output")
     s.set_defaults(fn=cmd_sessions)
 
+    rt = sub.add_parser("route", help="Explica qual modelo seria escolhido para um pedido (sem executar)")
+    rt.add_argument("text")
+    rt.add_argument("--mode", default="equilibrado")
+    rt.set_defaults(fn=cmd_route)
+
     b = sub.add_parser("bench", help="Benchmark curto do modelo selecionado")
     b.add_argument("--tokens", type=int, default=128)
     b.add_argument("--runs", type=int, default=2)
+    b.add_argument("--model", help="ID do modelo (padrão: selecionado)")
     b.set_defaults(fn=cmd_bench)
 
     d = sub.add_parser("doctor", help="Diagnóstico de saúde")

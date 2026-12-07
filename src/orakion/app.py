@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import subprocess
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
+
+import psutil
 
 from orakion import __version__
 from orakion.config import Config, load_config
@@ -14,9 +17,12 @@ from orakion.core.tasks import TaskStore
 from orakion.errors import EngineUnavailable
 from orakion.guardian import network
 from orakion.guardian.audit import AuditLog
-from orakion.hardware.detect import default_threads
+from orakion.hardware.detect import default_threads, detect
+from orakion.hardware.profiles import SYSTEM_RESERVE_GIB
 from orakion.inference.base import CancelToken, ChatEngine, ChatMessage, GenerationParams, StreamEvent
 from orakion.inference.llamacpp import LlamaServerEngine
+from orakion.inference.planner import HardwareBudget
+from orakion.inference.pool import ModelPool
 from orakion.model_manager.catalog import ModelCatalog
 from orakion.storage.db import Database, open_database
 
@@ -32,7 +38,7 @@ class UnavailableEngine:
     def version(self) -> str:
         return "n/d"
 
-    def load(self, model_path: str, model_sha256: str) -> None:
+    def load(self, model_path: str, model_sha256: str, **kwargs) -> None:
         raise EngineUnavailable(self.reason)
 
     def loaded_model(self) -> str | None:
@@ -49,6 +55,49 @@ class UnavailableEngine:
         return None
 
 
+class EngineFacade:
+    """Visão agregada dos motores do pool (saúde, versão, residentes) para interfaces e diagnóstico."""
+
+    def __init__(self, pool: ModelPool, probe: ChatEngine):
+        self.pool = pool
+        self.probe = probe
+        self.name = probe.name
+
+    def version(self) -> str:
+        return self.probe.version()
+
+    def loaded_model(self) -> str | None:
+        res = self.pool.resident()
+        return res[0]["sha256"] if res else None
+
+    def health(self) -> dict:
+        h = self.probe.health() if isinstance(self.probe, UnavailableEngine) else {
+            "engine": self.name, "version": self.version(), "binary": str(getattr(self.probe, "binary", ""))}
+        res = self.pool.resident()
+        return {**h, "alive": bool(res) or h.get("alive", False), "resident": res,
+                "ram_budget_gib": round(self.pool.ram_budget_gib, 2), "vram_budget_gib": self.pool.vram_budget_gib,
+                "max_resident": self.pool.max_resident}
+
+    def unload(self) -> None:
+        self.pool.unload_all()
+
+
+def hardware_budget(binary_has_gpu: bool) -> HardwareBudget:
+    hw = detect()
+    vram = [round((g.vram_total_gib or 0) * 0.9, 2) for g in hw.gpus if g.vram_total_gib] if binary_has_gpu else []
+    return HardwareBudget(ram_available_gib=psutil.virtual_memory().available / 1024**3, vram_free_gib=vram,
+                          gpu_backend="gpu" if vram else None)
+
+
+def engine_has_gpu(binary) -> bool:
+    try:
+        out = subprocess.run([str(binary), "--list-devices"], capture_output=True, text=True, timeout=20).stdout
+    except (OSError, subprocess.SubprocessError):
+        return False
+    lines = out.split("Available devices:")[-1].strip().splitlines()
+    return bool(lines) and "(none)" not in lines[0]
+
+
 @dataclass
 class AppContext:
     config: Config
@@ -57,9 +106,10 @@ class AppContext:
     catalog: ModelCatalog
     sessions: SessionStore
     tasks: TaskStore
-    engine: ChatEngine
+    engine: EngineFacade
     chat: ChatService
     recovered_tasks: list[str]
+    pool: ModelPool | None = None
 
     def close(self) -> None:
         try:
@@ -95,10 +145,22 @@ def create_app_context(home: Path | None = None, *, engine: ChatEngine | None = 
     recovered = tasks.recover_interrupted()
     catalog = ModelCatalog(db, cfg.models_dir, audit)
     sessions = SessionStore(db)
-    eng = engine or build_engine(cfg)
-    chat = ChatService(catalog=catalog, engine=eng, sessions=sessions, tasks=tasks, audit=audit,
-                       ctx_size=cfg.engine.ctx_size)
+    if engine is not None:
+        probe, factory, gpu = engine, (lambda: engine), False
+    else:
+        probe = build_engine(cfg)
+        gpu = (not isinstance(probe, UnavailableEngine)) and engine_has_gpu(probe.binary)
+        def factory():
+            return build_engine(cfg)
+    total_ram = psutil.virtual_memory().total / 1024**3
+    vram_budget = sum(hardware_budget(gpu).vram_free_gib) if gpu else 0.0
+    pool = ModelPool(factory, ram_budget_gib=max(1.0, total_ram - SYSTEM_RESERVE_GIB), vram_budget_gib=vram_budget,
+                     max_resident=cfg.engine.max_resident)
+    eng = EngineFacade(pool, probe)
+    chat = ChatService(catalog=catalog, pool=pool, sessions=sessions, tasks=tasks, audit=audit,
+                       ctx_size=cfg.engine.ctx_size, budget_provider=lambda: hardware_budget(gpu),
+                       manual_routing=cfg.routing_mode == "manual")
     audit.record(actor="system", action="system.started",
                  detail={"version": __version__, "recovered_tasks": len(recovered),
                          "egress_blocked": network.guard_active()})
-    return AppContext(cfg, db, audit, catalog, sessions, tasks, eng, chat, recovered)
+    return AppContext(cfg, db, audit, catalog, sessions, tasks, eng, chat, recovered, pool)

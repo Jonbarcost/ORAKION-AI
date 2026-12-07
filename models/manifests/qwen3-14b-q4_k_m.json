@@ -1,0 +1,33 @@
+{
+  "schema_version": 2,
+  "kind": "staged",
+  "name": "Qwen3-14B-Q4_K_M",
+  "family": "qwen3",
+  "tier": "standard",
+  "roles": [
+    "general",
+    "reasoning",
+    "code",
+    "planning",
+    "document"
+  ],
+  "architecture": "qwen3 denso 14B",
+  "format": "gguf",
+  "file_name": "Qwen3-14B-Q4_K_M.gguf",
+  "sha256": "500a8806e85ee9c83f3ae08420295592451379b4f8cf2d0f41c15dffeb6b81f0",
+  "size_bytes": 9001752960,
+  "license": "apache-2.0",
+  "source": "https://huggingface.co/Qwen/Qwen3-14B-GGUF",
+  "source_revision": "530227a7d994db8eca5ab5ced2fb692b614357fd",
+  "obtained_at": "2026-12-07",
+  "verified": "SHA-256 local igual ao publicado pela origem (x-linked-etag)",
+  "extra_files": [],
+  "evaluation": {
+    "status": "in_evaluation",
+    "where": "laboratory/evaluations/runs/",
+    "host": "estação cloud-dev (4 vCPU Xeon AVX-512/AMX, 15,7 GiB RAM, sem GPU)"
+  },
+  "approved": false,
+  "notes": "Prioridade 5. Executável (pico RSS 13,19 GiB). Q5_K_M/Q6_K cabem; Q8_0 (14,6 GiB) não cabe nesta estação.",
+  "procedure": "docs/procedures/instalar-e-avaliar-modelo.md"
+}

@@ -12,12 +12,15 @@ import time
 from collections.abc import Iterator
 
 from orakion import __version__
+from orakion.core.classifier import classify
 from orakion.core.modes import CognitiveMode, get_mode, system_prompt
 from orakion.core.sessions import SessionStore
 from orakion.core.tasks import TaskStore
 from orakion.errors import BudgetExceeded, InvalidRequest, OrakionError
 from orakion.guardian.audit import AuditLog
-from orakion.inference.base import CancelToken, ChatEngine, ChatMessage, GenerationParams
+from orakion.inference.base import CancelToken, ChatMessage, GenerationParams
+from orakion.inference.pool import ModelPool
+from orakion.inference.profiles import generation_overrides
 from orakion.inference.router import route
 from orakion.model_manager.catalog import ModelCatalog
 from orakion.storage.db import LOCAL_USER_ID
@@ -47,15 +50,17 @@ def build_context(history: list[dict], mode: CognitiveMode) -> list[ChatMessage]
 
 
 class ChatService:
-    def __init__(self, *, catalog: ModelCatalog, engine: ChatEngine, sessions: SessionStore, tasks: TaskStore,
-                 audit: AuditLog, ctx_size: int):
+    def __init__(self, *, catalog: ModelCatalog, pool: ModelPool, sessions: SessionStore, tasks: TaskStore,
+                 audit: AuditLog, ctx_size: int, budget_provider=None, manual_routing: bool = False):
         self.catalog = catalog
-        self.engine = engine
+        self.pool = pool
+        self.budget_provider = budget_provider or (lambda: None)
+        self.manual_routing = manual_routing
         self.sessions = sessions
         self.tasks = tasks
         self.audit = audit
         self.ctx_size = ctx_size
-        self._gen_lock = threading.Lock()  # fila: uma geração por vez no motor local
+        self._gen_lock = threading.Lock()  # fila global: uma geração por vez (CPU compartilhada na F1/Pro inicial)
         self._active: dict[str, CancelToken] = {}
         self._active_lock = threading.Lock()
 
@@ -112,42 +117,67 @@ class ChatService:
                 self.tasks.transition(tid, "running", "motor alocado")
                 state = "running"
                 self.audit.record(actor="core", action="task.started", resource=tid, correlation_id=corr)
-                decision = route(self.catalog, self.ctx_size, loaded_sha=self.engine.loaded_model())
+                history = self.sessions.messages(session_id, user_id)
+                profile = classify(text, m.key, history_chars=sum(len(x["content"]) for x in history))
+                resident = {r["sha256"] for r in self.pool.resident()}
+                decision = route(self.catalog, self.ctx_size, profile=profile, budget=self.budget_provider(),
+                                 mode=m.key, manual=self.manual_routing, resident=resident)
                 model = decision.model
+                yield {"type": "route", "model": model.name, "reason": decision.reason, "thinking": decision.thinking,
+                       "device": decision.plan.device}
                 if decision.notice:
                     yield {"type": "notice", "text": decision.notice}
-                if self.engine.loaded_model() != model.sha256:
-                    yield {"type": "status", "text": f"Carregando modelo {model.name}…"}
-                    self.engine.load(model.file_path, model.sha256)
+                if model.sha256 not in resident:
+                    yield {"type": "status", "text": f"Carregando modelo {model.name} ({decision.plan.device})…"}
                     self.audit.record(actor="core", action="model.loaded", resource=model.id, correlation_id=corr,
-                                      detail={"sha256": model.sha256, "engine": self.engine.name})
-                messages = build_context(self.sessions.messages(session_id, user_id), m)
-                params = GenerationParams(max_tokens=m.max_tokens, temperature=m.temperature, timeout_s=m.timeout_s,
-                                          seed=seed)
+                                      detail={"sha256": model.sha256, "device": decision.plan.device,
+                                              "ctx": decision.plan.ctx_size, "kv": decision.plan.kv_cache_type})
+                messages = build_context(history, m)
+                over = generation_overrides(model.family or "default", decision.thinking,
+                                            "high" if m.key == "profundo" else "medium")
+                if (model.family or "default") == "default":
+                    over["temperature"] = m.temperature
+                limit = m.max_tokens_thinking if decision.thinking else m.max_tokens
+                timeout = m.thinking_timeout_s if decision.thinking else m.timeout_s
+                params = GenerationParams(max_tokens=limit, timeout_s=timeout, seed=seed, **over)
                 inner = CancelToken()
                 unlink = cancel.on_cancel(lambda: inner.cancel(cancel.reason or "user"))
-                timer = threading.Timer(m.timeout_s, lambda: inner.cancel("timeout"))
+                timer = threading.Timer(timeout, lambda: inner.cancel("timeout"))
                 timer.daemon = True
                 timer.start()
                 t0 = time.perf_counter()
                 ttft = None
                 usage = timings = finish = None
+                reasoning_chars = 0
+                last_report = 0
                 try:
-                    for ev in self.engine.stream_chat(messages, params, inner):
-                        if ev.kind == "delta":
-                            if ttft is None:
-                                ttft = time.perf_counter() - t0
-                            parts.append(ev.text)
-                            yield {"type": "delta", "text": ev.text}
-                        elif ev.kind == "done":
-                            usage, timings, finish = ev.usage, ev.timings, ev.finish_reason
+                    with self.pool.acquire(model.sha256, model.file_path, decision.plan, decision.mmproj) as engine:
+                        self._engine_name, self._engine_version = engine.name, engine.version()
+                        for ev in engine.stream_chat(messages, params, inner):
+                            if ev.kind == "reasoning":
+                                # o raciocínio bruto não é exibido nem persistido; só o progresso
+                                reasoning_chars += len(ev.text)
+                                if reasoning_chars - last_report >= 400:
+                                    last_report = reasoning_chars
+                                    yield {"type": "reasoning", "chars": reasoning_chars}
+                            elif ev.kind == "delta":
+                                if ttft is None:
+                                    ttft = time.perf_counter() - t0
+                                parts.append(ev.text)
+                                yield {"type": "delta", "text": ev.text}
+                            elif ev.kind == "done":
+                                usage, timings, finish = ev.usage, ev.timings, ev.finish_reason
                 finally:
                     timer.cancel()
                     unlink()
                 total = time.perf_counter() - t0
                 metrics = self._metrics(model, decision.fallback, m, total, ttft, usage, timings, finish, len(parts))
+                metrics.update({"thinking": decision.thinking, "reasoning_chars": reasoning_chars,
+                                "task_type": profile.task_type, "complexity": profile.complexity,
+                                "route": decision.reason, "device": decision.plan.device,
+                                "ctx_size": decision.plan.ctx_size, "max_tokens": limit})
                 if inner.cancelled and inner.reason == "timeout":
-                    raise BudgetExceeded(f"Tempo limite do modo '{m.label}' ({m.timeout_s:.0f}s) excedido.",
+                    raise BudgetExceeded(f"Tempo limite do modo '{m.label}' ({timeout:.0f}s) excedido.",
                                          detail={"metrics": metrics})
                 if inner.cancelled:
                     mid = self._finish_cancelled(tid, corr, user_id, session_id, "".join(parts), model, metrics,
@@ -213,7 +243,8 @@ class ChatService:
             tps = completion / total
         return {
             "model_id": model.id, "model_name": model.name, "model_sha256": model.sha256, "fallback": fallback,
-            "engine": self.engine.name, "engine_version": self.engine.version(), "orakion_version": __version__,
+            "engine": getattr(self, "_engine_name", "?"), "engine_version": getattr(self, "_engine_version", "?"),
+            "orakion_version": __version__,
             "mode": mode.key, "max_tokens": mode.max_tokens, "temperature": mode.temperature,
             "ttft_ms": round(ttft * 1000, 1) if ttft is not None else None, "total_ms": round(total * 1000, 1),
             "prompt_tokens": prompt, "completion_tokens": completion if completion is not None else n_deltas,

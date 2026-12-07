@@ -30,7 +30,8 @@ def default_home() -> Path:
 class EngineConfig:
     llama_server_path: str | None = None
     threads: int = 0  # 0 = automático (núcleos físicos)
-    ctx_size: int = 4096
+    ctx_size: int = 8192
+    max_resident: int = 2  # modelos simultaneamente carregados (limitado também pelo orçamento de memória)
     start_timeout_s: float = 120.0
     max_restarts: int = 3
     restart_window_s: float = 300.0
@@ -55,6 +56,7 @@ class Config:
     network: NetworkConfig = field(default_factory=NetworkConfig)
     gateway: GatewayConfig = field(default_factory=GatewayConfig)
     default_mode: str = "equilibrado"
+    routing_mode: str = "auto"  # auto (classificador + LAB) | manual (modelo selecionado tem prioridade)
 
     @property
     def db_path(self) -> Path:
@@ -118,6 +120,8 @@ def load_config(home: Path | None = None) -> Config:
             for k, v in (data.get(section) or {}).items():
                 if hasattr(obj, k):
                     setattr(obj, k, v)
+        if "routing_mode" in data:
+            cfg.routing_mode = str(data["routing_mode"])
         if "default_mode" in data:
             cfg.default_mode = str(data["default_mode"])
     return cfg

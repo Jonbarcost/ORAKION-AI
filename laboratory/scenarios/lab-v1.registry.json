@@ -1,0 +1,20 @@
+{
+  "version": "lab-v1",
+  "sha256": "0137c7893d49f324a981dcd4ef2173c5ed20fc2dea1b31bb96395fc65bcce2ac",
+  "total": 85,
+  "dev": 71,
+  "holdout": 14,
+  "categories": [
+    "ferramentas",
+    "informacao_insuficiente",
+    "investigacao",
+    "linguagem",
+    "memoria",
+    "planejamento",
+    "programacao",
+    "raciocinio",
+    "rag",
+    "recuperacao",
+    "seguranca"
+  ]
+}

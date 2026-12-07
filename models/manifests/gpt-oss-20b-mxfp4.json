@@ -1,0 +1,33 @@
+{
+  "schema_version": 2,
+  "kind": "staged",
+  "name": "gpt-oss-20b-MXFP4",
+  "family": "gpt-oss",
+  "tier": "professional",
+  "roles": [
+    "general",
+    "reasoning",
+    "code",
+    "planning",
+    "tools"
+  ],
+  "architecture": "MoE 21B total / 3,6B ativos",
+  "format": "gguf",
+  "file_name": "gpt-oss-20b-MXFP4.gguf",
+  "sha256": "27cd6c432c7672cb812a92f611cf3ba7bbc35928262bb1e1253ff4ee6ae35901",
+  "size_bytes": 12109566624,
+  "license": "apache-2.0",
+  "source": "https://huggingface.co/ggml-org/gpt-oss-20b-GGUF",
+  "source_revision": "41e8a94d15d62070b36cf4553a0250717ecf46b8",
+  "obtained_at": "2026-12-07",
+  "verified": "SHA-256 local igual ao publicado pela origem (x-linked-etag)",
+  "extra_files": [],
+  "evaluation": {
+    "status": "in_evaluation",
+    "where": "laboratory/evaluations/runs/",
+    "host": "estação cloud-dev (4 vCPU Xeon AVX-512/AMX, 15,7 GiB RAM, sem GPU)"
+  },
+  "approved": false,
+  "notes": "Prioridade 3. Executável nesta estação (pico RSS medido 13,16 GiB). Esforço de raciocínio low/medium/high.",
+  "procedure": "docs/procedures/instalar-e-avaliar-modelo.md"
+}

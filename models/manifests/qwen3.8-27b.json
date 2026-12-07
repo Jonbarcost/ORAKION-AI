@@ -1,0 +1,50 @@
+{
+  "schema_version": 2,
+  "kind": "candidate",
+  "name": "Qwen3.8-27B",
+  "family": "qwen3.8",
+  "tier": "professional",
+  "roles": [
+    "general",
+    "reasoning",
+    "code",
+    "planning",
+    "document",
+    "vision"
+  ],
+  "architecture": "denso 27B, com mmproj e cabeça MTP",
+  "format": "gguf",
+  "source": "https://huggingface.co/unsloth/Qwen3.8-27B-GGUF",
+  "source_revision": "4af51b3542f775b0a8e4b310bfb3f17e01c306c9",
+  "license": "apache-2.0",
+  "metadata_queried_at": "2026-12-07",
+  "quantizations": {
+    "Q8_0": {
+      "weights_gib": 27.05,
+      "ram_min_estimada_gib": 30.6
+    },
+    "UD-IQ3_XXS": {
+      "weights_gib": 10.18,
+      "ram_min_estimada_gib": 13.7
+    },
+    "UD-Q4_K_M": {
+      "weights_gib": 15.43,
+      "ram_min_estimada_gib": 18.9
+    },
+    "UD-Q5_K_M": {
+      "weights_gib": 18.51,
+      "ram_min_estimada_gib": 22.0
+    },
+    "UD-Q6_K": {
+      "weights_gib": 20.47,
+      "ram_min_estimada_gib": 24.0
+    }
+  },
+  "evaluation": {
+    "status": "pending_hardware",
+    "reason": "Não executável em estação cloud-dev (4 vCPU Xeon AVX-512/AMX, 15,7 GiB RAM, sem GPU): pesos Q4 + KV + reserva do sistema excedem a RAM."
+  },
+  "approved": false,
+  "notes": "Investigação de modelo superior. Variantes 'abliterated/uncensored/heretic' de terceiros foram EXCLUÍDAS por removerem salvaguardas (incompatível com o Guardian).",
+  "procedure": "docs/procedures/instalar-e-avaliar-modelo.md"
+}

@@ -12,6 +12,22 @@ from typing import Protocol, runtime_checkable
 class ChatMessage:
     role: str
     content: str
+    tool_calls: list[dict] | None = None
+    tool_call_id: str | None = None
+    images: list[str] | None = None  # data URLs (base64) para modelos com projetor visual
+
+    def to_api(self) -> dict:
+        if self.images:
+            parts: list[dict] = [{"type": "image_url", "image_url": {"url": u}} for u in self.images]
+            parts.append({"type": "text", "text": self.content})
+            d: dict = {"role": self.role, "content": parts}
+        else:
+            d = {"role": self.role, "content": self.content}
+        if self.tool_calls:
+            d["tool_calls"] = self.tool_calls
+        if self.tool_call_id:
+            d["tool_call_id"] = self.tool_call_id
+        return d
 
 
 @dataclass
@@ -22,12 +38,21 @@ class GenerationParams:
     seed: int | None = None
     stop: list[str] = field(default_factory=list)
     timeout_s: float = 180.0
+    top_k: int | None = None
+    min_p: float | None = None
+    presence_penalty: float | None = None
+    thinking: bool | None = None  # None = padrão do template do modelo
+    reasoning_effort: str | None = None  # gpt-oss: low | medium | high
+    template_kwargs: dict | None = None
+    tools: list[dict] | None = None  # esquemas OpenAI; execução SEMPRE fora do modelo (Guardian, F4)
+    tool_choice: str | None = None
 
 
 @dataclass
 class StreamEvent:
-    kind: str  # "delta" | "done"
+    kind: str  # "delta" | "reasoning" | "tool_call" | "done"
     text: str = ""
+    tool_call: dict | None = None
     usage: dict | None = None
     timings: dict | None = None
     finish_reason: str | None = None
@@ -79,7 +104,8 @@ class ChatEngine(Protocol):
 
     def version(self) -> str: ...
 
-    def load(self, model_path: str, model_sha256: str) -> None: ...
+    def load(self, model_path: str, model_sha256: str, *, extra_args: list[str] | None = None,
+             ctx_size: int | None = None) -> None: ...
 
     def loaded_model(self) -> str | None: ...
 

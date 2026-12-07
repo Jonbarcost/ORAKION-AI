@@ -83,10 +83,16 @@ class LlamaServerEngine:
     def _headers(self) -> dict:
         return {"Authorization": f"Bearer {self._key}"}
 
-    def load(self, model_path: str, model_sha256: str) -> None:
+    def load(self, model_path: str, model_sha256: str, *, extra_args: list[str] | None = None,
+             ctx_size: int | None = None) -> None:
+        """Carrega o modelo. `extra_args` vem do planejador de recursos (GPU/híbrido, mmproj, KV cache)."""
         with self._lock:
             if self._alive() and self._model_sha == model_sha256:
                 return
+            if extra_args is not None:
+                self._extra_args = list(extra_args)
+            if ctx_size is not None:
+                self.ctx_size = ctx_size
             if self._proc is not None and self._proc.poll() is not None:
                 self.crash_count += 1  # processo morreu sem unload(): queda registrada
             self.unload()
@@ -105,12 +111,13 @@ class LlamaServerEngine:
             self._key = secrets.token_urlsafe(24)
             cmd = [str(self.binary), "-m", model_path, "--host", "127.0.0.1", "--port", str(self._port),
                    "-c", str(self.ctx_size), "-t", str(self.threads), "-np", "1", "--api-key", self._key,
-                   "--no-webui", "--offline"]
+                   "--no-webui", "--offline", "--jinja", "--reasoning-format", "deepseek"]
+            cmd += getattr(self, "_extra_args", [])
             env = {k: v for k, v in os.environ.items() if k not in _STRIP_ENV and not k.startswith("LLAMA_ARG_")}
             log_f = subprocess.DEVNULL
             if self.logs_dir:
                 self.logs_dir.mkdir(parents=True, exist_ok=True)
-                self._log_path = self.logs_dir / f"engine-{utc_now().replace(':', '')}.log"
+                self._log_path = self.logs_dir / f"engine-{model_sha256[:8]}-{utc_now().replace(':', '')}.log"
                 log_f = open(self._log_path, "wb")  # noqa: SIM115 - mantido aberto pelo processo
             try:
                 self._proc = subprocess.Popen(cmd, stdout=log_f, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
@@ -178,13 +185,31 @@ class LlamaServerEngine:
                 self.load(self._model_path, self._model_sha)  # reinício supervisionado com limite
             else:
                 raise EngineUnavailable("Nenhum modelo carregado no motor.")
-        body = {"messages": [{"role": m.role, "content": m.content} for m in messages], "stream": True,
+        body = {"messages": [m.to_api() for m in messages], "stream": True,
                 "max_tokens": params.max_tokens, "temperature": params.temperature, "top_p": params.top_p,
                 "stream_options": {"include_usage": True}, "cache_prompt": True}
+        if params.top_k is not None:
+            body["top_k"] = params.top_k
+        if params.min_p is not None:
+            body["min_p"] = params.min_p
+        if params.presence_penalty is not None:
+            body["presence_penalty"] = params.presence_penalty
         if params.seed is not None:
             body["seed"] = params.seed
         if params.stop:
             body["stop"] = params.stop
+        kwargs = dict(params.template_kwargs or {})
+        if params.thinking is not None:
+            kwargs["enable_thinking"] = params.thinking
+        if params.reasoning_effort:
+            kwargs["reasoning_effort"] = params.reasoning_effort
+            body["reasoning_effort"] = params.reasoning_effort
+        if kwargs:
+            body["chat_template_kwargs"] = kwargs
+        if params.tools:
+            body["tools"] = params.tools
+            body["tool_choice"] = params.tool_choice or "auto"
+        tool_acc: dict[int, dict] = {}
         timeout = httpx.Timeout(connect=5.0, read=params.timeout_s, write=30.0, pool=5.0)
         usage = timings = finish = None
         client = httpx.Client(timeout=timeout)
@@ -212,9 +237,17 @@ class LlamaServerEngine:
                         for ch in chunk.get("choices") or []:
                             if ch.get("finish_reason"):
                                 finish = ch["finish_reason"]
-                            text = (ch.get("delta") or {}).get("content")
-                            if text:
-                                yield StreamEvent("delta", text=text)
+                            delta = ch.get("delta") or {}
+                            if delta.get("reasoning_content"):
+                                yield StreamEvent("reasoning", text=delta["reasoning_content"])
+                            if delta.get("content"):
+                                yield StreamEvent("delta", text=delta["content"])
+                            for tc in delta.get("tool_calls") or []:
+                                acc = tool_acc.setdefault(tc.get("index", 0), {"id": None, "name": "", "arguments": ""})
+                                acc["id"] = tc.get("id") or acc["id"]
+                                fn = tc.get("function") or {}
+                                acc["name"] += fn.get("name") or ""
+                                acc["arguments"] += fn.get("arguments") or ""
                 finally:
                     remove_cb()
         except httpx.HTTPError as e:
@@ -231,4 +264,6 @@ class LlamaServerEngine:
             client.close()
         if cancel.cancelled:
             return
+        for idx in sorted(tool_acc):
+            yield StreamEvent("tool_call", tool_call=tool_acc[idx])
         yield StreamEvent("done", usage=usage, timings=timings, finish_reason=finish)

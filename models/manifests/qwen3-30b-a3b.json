@@ -1,0 +1,44 @@
+{
+  "schema_version": 2,
+  "kind": "candidate",
+  "name": "Qwen3-30B-A3B",
+  "family": "qwen3",
+  "tier": "professional",
+  "roles": [
+    "general",
+    "reasoning",
+    "code",
+    "planning"
+  ],
+  "architecture": "qwen3moe 30B total / 3B ativos",
+  "format": "gguf",
+  "source": "https://huggingface.co/Qwen/Qwen3-30B-A3B-GGUF",
+  "source_revision": "e4d4bafdfb96a411a163846265362aceb0b9c63a",
+  "license": "apache-2.0",
+  "metadata_queried_at": "2026-12-07",
+  "quantizations": {
+    "Q4_K_M": {
+      "weights_gib": 17.28,
+      "ram_min_estimada_gib": 20.8
+    },
+    "Q5_K_M": {
+      "weights_gib": 20.23,
+      "ram_min_estimada_gib": 23.7
+    },
+    "Q6_K": {
+      "weights_gib": 23.37,
+      "ram_min_estimada_gib": 26.9
+    },
+    "Q8_0": {
+      "weights_gib": 30.25,
+      "ram_min_estimada_gib": 33.8
+    }
+  },
+  "evaluation": {
+    "status": "pending_hardware",
+    "reason": "Não executável em estação cloud-dev (4 vCPU Xeon AVX-512/AMX, 15,7 GiB RAM, sem GPU): pesos Q4 + KV + reserva do sistema excedem a RAM."
+  },
+  "approved": false,
+  "notes": "Prioridade 4. MoE: velocidade de CPU próxima de um 3B, mas todos os pesos precisam caber em RAM (+VRAM com --n-cpu-moe).",
+  "procedure": "docs/procedures/instalar-e-avaliar-modelo.md"
+}
