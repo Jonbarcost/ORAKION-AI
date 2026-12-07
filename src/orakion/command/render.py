@@ -19,6 +19,7 @@ from orakion.command import theme
 _FENCE = re.compile(r"^```[ \t]*([\w+#.-]*)[^\n]*\n(.*?)(?:^```[ \t]*$|\Z)", re.S | re.M)
 _BODY = re.compile(r"<body[^>]*>(.*)</body>", re.S)
 _PLACEHOLDER = "ORKCODEBLOCK{}X"
+_CITE = re.compile(r"\[(D\d+)\]")
 
 # paleta de destaque harmonizada com o tema (sem cores saturadas demais)
 _TOKEN_COLORS = {
@@ -112,10 +113,13 @@ def conversation_html(messages: list[dict], code_store: list[str]) -> str:
                 + (f' &nbsp;·&nbsp; {html.escape(badge)}' if badge else "") + "</p>")
         body = markdown_html(m["content"] or "…", code_store, i)
         src = ""
-        if m.get("citations"):
-            flag = {"fail": " · ⚠ citação inválida", "warn": " · ⚠ verificar"}.get(m.get("verification"), "")
+        # só as fontes que a resposta realmente cita ([D1]…); trechos consultados e não usados não viram "fonte"
+        cited = set(_CITE.findall(m.get("content") or ""))
+        shown = [c for c in (m.get("citations") or []) if str(c.get("label", "")).strip("[]") in cited]
+        if shown:
+            flag = {"fail": " · ⚠ citação inválida"}.get(m.get("verification"), "")
             items = "; ".join(html.escape(f"[{c['label']}] {c['title']}" + (f" › {c['heading']}" if c.get(
-                "heading") else "")) for c in m["citations"])
+                "heading") else "")) for c in shown)
             src = (f'<p style="color:{theme.MUTED}; font-size:12px; margin-top:4px;">Fontes: {items}'
                    f'{html.escape(flag)}</p>')
         acts = ""

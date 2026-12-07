@@ -73,9 +73,9 @@ QFrame#composer QComboBox {{ background: transparent; border: 1px solid transpar
     padding: 3px 8px; color: {MUTED}; font-size: 12px; }}
 QFrame#composer QComboBox:hover {{ border: 1px solid {BORDER}; color: {TEXT}; }}
 QFrame#composer QPushButton {{ border-radius: 14px; padding: 5px 14px; font-size: 13px; }}
-QPushButton#attach {{ background: transparent; border: 1px solid {BORDER}; color: {MUTED}; font-size: 15px;
-    min-width: 28px; max-width: 28px; padding: 2px; }}
-QPushButton#attach:hover {{ color: {TEXT}; border-color: #3A4E74; }}
+QFrame#composer QPushButton#attach {{ background: transparent; border: 1px solid {BORDER}; color: {MUTED};
+    font-size: 15px; min-width: 28px; max-width: 28px; padding: 0px; border-radius: 15px; }}
+QFrame#composer QPushButton#attach:hover {{ color: {TEXT}; border-color: #3A4E74; }}
 QPushButton#chat_export {{ background: transparent; border: none; color: {MUTED}; font-size: 12px; padding: 4px 8px; }}
 QPushButton#chat_export:hover {{ color: {TEXT}; }}
 QLineEdit#chat_find {{ max-width: 260px; padding: 4px 8px; border-radius: 12px; font-size: 12px; }}
@@ -267,6 +267,7 @@ class ChatPage(QWidget):
         self.input.setObjectName("input")
         self.input.setAccessibleName("Mensagem")
         self.mode = QComboBox()
+        self.mode.setMaximumWidth(170)
         for key, m in MODES.items():
             self.mode.addItem(m.label if m.implemented else f"{m.label} (Planejado)", key)
             if not m.implemented:
@@ -276,6 +277,7 @@ class ChatPage(QWidget):
         self.mode.setObjectName("mode")
         self.mode.setToolTip("Modo cognitivo")
         self.model_sel = QComboBox()
+        self.model_sel.setMaximumWidth(280)
         self.model_sel.setObjectName("model_select")
         self.model_sel.setAccessibleName("Modelo")
         self.model_sel.setToolTip("Automático: o roteador escolhe o modelo por tarefa e memória disponível")
@@ -849,6 +851,7 @@ class MemoryPage(QWidget):
         filt.addWidget(self.summary)
         self.list = QListWidget()
         self.list.setAccessibleName("Memórias")
+        self.list.setSpacing(4)
         self.list.currentItemChanged.connect(lambda *_: self._sync_buttons())
         self.list.itemDoubleClicked.connect(lambda _it: self.edit())
         self.buttons: dict[str, QPushButton] = {}
@@ -1048,6 +1051,7 @@ class KnowledgePage(QWidget):
         self._add_buttons = (add, add_dir)
         self.list = QListWidget()
         self.list.setAccessibleName("Documentos")
+        self.list.setSpacing(4)
         self.search = QLineEdit()
         self.search.setObjectName("knowledge_search")
         self.search.setPlaceholderText("Testar a busca nos documentos e ver as fontes…")
@@ -1082,7 +1086,8 @@ class KnowledgePage(QWidget):
         for d in kn.list(LOCAL_USER_ID):
             kind = self.KIND.get(d.get("kind") or "", d.get("kind") or "texto")
             notes = f"  ·  ⚠ {d['extract_notes']}" if d.get("extract_notes") else ""
-            it = QListWidgetItem(f"{d['title']}\n{kind} · {d['chunk_count']} trechos"
+            n = d["chunk_count"]
+            it = QListWidgetItem(f"{d['title']}\n{kind} · {n} trecho{'s' if n != 1 else ''}"
                                  + (f" · {d['collection']}" if d.get("collection") else "") + notes)
             it.setData(Qt.ItemDataRole.UserRole, d["id"])
             it.setToolTip(d.get("source_path") or "")
@@ -1301,6 +1306,7 @@ class MainWindow(QMainWindow):
         self.st_tps = QLabel()
         self.st_ver = QLabel(f"v{__version__}")
         for w in (self.st_core, self.st_model, self.st_net, self.st_tps):
+            w.setContentsMargins(6, 0, 14, 0)  # espaço entre os indicadores
             self.statusBar().addWidget(w)
         self.statusBar().addPermanentWidget(self.st_ver)
         new_sc = QAction(self)

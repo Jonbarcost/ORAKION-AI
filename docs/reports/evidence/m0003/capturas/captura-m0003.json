@@ -1,0 +1,89 @@
+{
+  "home": "(diretório temporário)",
+  "steps": [
+    {
+      "msg": "modelos registrados",
+      "s": 14.7
+    },
+    {
+      "msg": "documentos indexados",
+      "s": 22.4,
+      "status": {
+        "documents": 7,
+        "chunks": 43,
+        "vectors": 43,
+        "semantic": "ativa"
+      }
+    },
+    {
+      "msg": "captura",
+      "file": "01-inicio.png"
+    },
+    {
+      "msg": "resposta real",
+      "pergunta": "Escreva uma função Python que calcule a média de uma lista de números, com um exemplo de uso.",
+      "s": 15.3,
+      "status": "complete",
+      "chars": 412,
+      "fontes": 1
+    },
+    {
+      "msg": "captura",
+      "file": "02-conversa-codigo.png"
+    },
+    {
+      "msg": "resposta real",
+      "pergunta": "Segundo os documentos, qual é o tempo máximo de raciocínio do modo equilibrado?",
+      "s": 12.4,
+      "status": "complete",
+      "chars": 108,
+      "fontes": 4
+    },
+    {
+      "msg": "captura",
+      "file": "03-conversa-fontes.png"
+    },
+    {
+      "msg": "captura",
+      "file": "04-memoria.png"
+    },
+    {
+      "msg": "captura",
+      "file": "05-memoria-pendente.png"
+    },
+    {
+      "msg": "captura",
+      "file": "06-conhecimento.png"
+    },
+    {
+      "msg": "primeira execução real",
+      "s": 1.0,
+      "steps": [
+        [
+          "hardware",
+          "ok"
+        ],
+        [
+          "parametros",
+          "ok"
+        ],
+        [
+          "motor",
+          "ok"
+        ],
+        [
+          "modelos",
+          "ok"
+        ],
+        [
+          "adequacao",
+          "ok"
+        ],
+        [
+          "diagnostico",
+          "ok"
+        ]
+      ]
+    }
+  ]
+}

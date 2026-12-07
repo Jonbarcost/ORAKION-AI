@@ -61,6 +61,8 @@ class FirstRunDialog(QDialog):
         self.list = QListWidget()
         self.list.setObjectName("firstrun_steps")
         self.list.setAccessibleName("Etapas da preparação")
+        self.list.setWordWrap(True)
+        self.list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.items: dict[str, QListWidgetItem] = {}
         for key, label, _ in STEPS:
             it = QListWidgetItem(f"{ICON['wait']}  {label}")
