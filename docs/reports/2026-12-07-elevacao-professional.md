@@ -134,7 +134,7 @@ Repeti os 38 cenários em que o modelo falhou com a semente 1234, mais o code-00
 |---|---|
 | Sonda de visão (Qwen3.5-9B + mmproj) | **3/3** (texto em imagem, contagem de formas, leitura de gráfico; 9–13 s cada). É uma sonda de funcionamento com 3 imagens sintéticas, **não** um benchmark de visão |
 | Raciocínio ligado nas falhas do modo direto (Qwen3.5-9B e Qwen3-14B) | na fila |
-| Qwen3-14B Q5_K_M e Q6_K (subconjunto de 5 categorias, declarado antes) | na fila |
+| Qwen3-14B Q5_K_M e Q6_K | **retirada desta missão** por decisão do proprietário; registrada como avaliação futura no ROADMAP |
 | Qwen3-14B Q8_0, Qwen3.5-27B, Qwen3-32B, Qwen3-30B-A3B e superiores | **Bloqueada** (RAM/GPU) |
 | LAB v2 paramétrico (360 cenários) nos candidatos | Planejada; o LAB tem 445 cenários, não os 2.000 pedidos |
 | Aprovação de qualquer modelo | depende do holdout e de decisão humana |

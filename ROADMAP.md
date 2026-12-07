@@ -40,13 +40,14 @@ Classificação: **Planejada · Em Desenvolvimento · Implementada · Testada ·
 | Classificador de tarefas e roteamento por qualidade LAB | Testada (unidade) |
 | Raciocínio (Qwen3/3.5 `enable_thinking`, gpt-oss `reasoning_effort`) | Testada (motor real, LAB) |
 | Chamada de ferramentas no motor (somente avaliação; execução = F4) | Testada (LAB, motor real) |
-| Visão (Qwen3.5-9B + mmproj) | Em Desenvolvimento (planejador/import prontos; avaliação visual pendente) |
-| gpt-oss-20b MXFP4 | Em avaliação (LAB dev) |
-| Qwen3-14B Q4_K_M | Em avaliação (LAB dev); Q5_K_M/Q6_K pendentes; Q8_0 **Bloqueada** (RAM) |
-| Qwen3.5-9B Q4_K_M | Em avaliação (LAB dev) |
+| Visão (Qwen3.5-9B + mmproj) | Em Desenvolvimento: sonda real 3/3 (texto, contagem, gráfico); benchmark de visão Planejado |
+| gpt-oss-20b MXFP4 | Testada no LAB: dev 68/71 (esforço baixo), holdout 14/14; **não aprovado** (aguarda decisão humana) |
+| Qwen3-14B Q4_K_M | Testada no LAB: dev 65/71, holdout 13/14; **não aprovado**; Q8_0 **Bloqueada** (RAM) |
+| Qwen3-14B Q5_K_M / Q6_K | **Planejada (avaliação futura)**: retirada da missão de elevação por decisão do proprietário (2026-12-07); arquivos baixados, roteiro declarado (5 categorias) |
+| Qwen3.5-9B Q4_K_M | Testada no LAB: dev 68/71, holdout 14/14; **não aprovado** |
 | Qwen3.5-27B, Qwen3-32B, Qwen3-30B-A3B | **Bloqueada (hardware)** — manifestos e procedimento prontos |
 | Qwen4-35B-A3B, Qwen3.8-27B, Gemma 4 26B-A4B/31B, gpt-oss-120b | **Bloqueada (hardware)** — investigação registrada |
-| Aprovação de qualquer modelo | Planejada — exige LAB dev+holdout e decisão humana (imposto no código) |
+| Aprovação de qualquer modelo | Pendente de decisão humana — gpt-oss-20b, Qwen3.5-9B e Qwen3-14B têm dev+holdout completos; execuções parciais não contam (imposto no código) |
 | ORAK — guia visual (olhar, estados do Core, ajuda contextual, gesto de apontar) | Testada (Linux); aprovação do proprietário condicionada a logo e gesto, ambos entregues; Windows pendente (ADR-0009) |
 | Logo oficial na interface | Testada (ADR-0010) |
 | ORAKION LAB rumo a 2.000 cenários | Em Desenvolvimento: 445 (v1 85 autorais congelados + v2 360 paramétricos) |

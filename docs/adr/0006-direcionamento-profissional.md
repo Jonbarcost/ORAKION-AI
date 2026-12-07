@@ -20,11 +20,11 @@ Estação disponível: 4 vCPU Xeon (AVX-512/AMX), 15,7 GiB RAM, **sem GPU**, ~30
 
    | Modelo | Quant. | Pesos (GiB) | Executável aqui | Situação |
    |---|---|---|---|---|
-   | gpt-oss-20b | MXFP4 (nativo) | 11,28 | sim (pico RSS medido 13,16 GiB) | em avaliação no LAB |
-   | Qwen3-14B | Q4_K_M | 8,38 | sim (pico 13,19 GiB) | em avaliação |
-   | Qwen3-14B | Q5_K_M / Q6_K | 9,79 / 11,29 | sim (estimado) | comparação de quantização pendente |
+   | gpt-oss-20b | MXFP4 (nativo) | 11,28 | sim (pico RSS medido 13,16 GiB) | avaliado: dev 68/71, holdout 14/14; não aprovado |
+   | Qwen3-14B | Q4_K_M | 8,38 | sim (pico 13,19 GiB) | avaliado: dev 65/71, holdout 13/14; não aprovado |
+   | Qwen3-14B | Q5_K_M / Q6_K | 9,79 / 11,29 | sim (estimado) | avaliação futura (retirada desta missão pelo proprietário) |
    | Qwen3-14B | Q8_0 | 14,62 | não | pendente de hardware |
-   | Qwen3.5-9B (+mmproj) | Q4_K_M | 5,29 | sim (pico 10,31 GiB) | em avaliação (investigação) |
+   | Qwen3.5-9B (+mmproj) | Q4_K_M | 5,29 | sim (pico 10,31 GiB) | avaliado: dev 68/71, holdout 14/14, visão 3/3 (sonda); não aprovado |
    | Qwen3.5-27B | Q4_K_M…Q8_0 | 15,59–26,63 | **não** | pendente de hardware |
    | Qwen3-32B | Q4_K_M…Q8_0 | 18,40–32,43 | **não** | pendente de hardware |
    | Qwen3-30B-A3B | Q4_K_M…Q8_0 | 17,28–30,25 | **não** | pendente de hardware |
@@ -50,3 +50,4 @@ Estação disponível: 4 vCPU Xeon (AVX-512/AMX), 15,7 GiB RAM, **sem GPU**, ~30
   procedimento (`docs/procedures/instalar-e-avaliar-modelo.md`) e o mesmo LAB estão prontos para executá-las
   numa estação com ≥ 24 GiB RAM ou GPU ≥ 16 GiB.
 - Velocidades medidas nesta estação (CPU) não representam a experiência alvo do Professional.
+- Resultados consolidados em [`docs/reports/2026-12-07-elevacao-professional.md`](../reports/2026-12-07-elevacao-professional.md).
