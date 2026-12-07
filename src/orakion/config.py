@@ -99,6 +99,9 @@ class Config:
         if self.engine.llama_server_path:
             candidates.append(Path(self.engine.llama_server_path))
         exe = "llama-server.exe" if sys.platform == "win32" else "llama-server"
+        bundled = bundled_engine_dir()
+        if bundled:
+            candidates.append(bundled / exe)  # motor empacotado com o instalador
         candidates.append(self.runtime_dir / "llama.cpp" / exe)
         found = shutil.which(exe)
         if found:
@@ -107,6 +110,19 @@ class Config:
             if c.is_file() and os.access(c, os.X_OK):
                 return c.resolve()
         return None
+
+
+def app_dir() -> Path | None:
+    """Diretório da aplicação instalada (executável congelado pelo PyInstaller), ou None em desenvolvimento."""
+    if getattr(sys, "frozen", False):
+        return Path(sys.executable).resolve().parent
+    env = os.environ.get("ORAKION_APP_DIR")
+    return Path(env).resolve() if env else None
+
+
+def bundled_engine_dir() -> Path | None:
+    d = app_dir()
+    return d / "engine" if d and (d / "engine").is_dir() else None
 
 
 def load_config(home: Path | None = None) -> Config:

@@ -1,0 +1,160 @@
+name: Windows (instalador experimental)
+# Gera o instalador ORAKION AI Professional para Windows x64 e o valida numa VM Windows do GitHub Actions:
+# testes, motor llama.cpp compilado no commit fixado, aplicativo congelado (PyInstaller), instalador (NSIS),
+# instalação silenciosa com um pacote de modelos mínimo, diagnóstico com inferência REAL, captura da interface
+# e desinstalação. Isto NÃO substitui a validação física no computador do proprietário.
+on:
+  push:
+    branches: ["claude/**"]
+    paths:
+      - "src/**"
+      - "packaging/**"
+      - "scripts/make_installer_art.py"
+      - "scripts/make_install_manifest.py"
+      - ".github/workflows/windows.yml"
+      - "pyproject.toml"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  LLAMA_TAG: b13046
+  LLAMA_COMMIT: 90cbf22e99562f00938dfbc679994686301a49ed
+  # modelo mínimo usado só para provar a inferência no Windows (o pacote real é montado pelo proprietário)
+  SMOKE_MODEL_URL: https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/91cad51170dc346986eccefdc2dd33a9da36ead9/qwen2.5-1.5b-instruct-q4_k_m.gguf
+  SMOKE_MODEL_SHA256: 6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Dependências (versões fixadas)
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install pydantic==2.13.5 httpx==0.29.0 psutil==7.2.2 gguf==0.19.0 numpy==2.5.3 PySide6==6.8.1 pytest==9.1.1 fastapi==0.165.2 uvicorn==0.54.0 pyinstaller
+          python -m pip install --no-deps -e .
+          python -m pip freeze | Out-File -Encoding utf8 build-freeze.txt
+
+      - name: Testes (unit, security, contract, ui) no Windows
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: python -m pytest tests/unit tests/security tests/contract tests/ui -q -p no:cacheprovider
+
+      - name: Motor llama.cpp (cache)
+        id: llama-cache
+        uses: actions/cache@v4
+        with:
+          path: build/engine-win
+          key: llama-win-${{ env.LLAMA_COMMIT }}-cpu-allvariants-v1
+
+      - name: Compilar llama.cpp (commit fixado, CPU com variantes x86, sem libcurl)
+        if: steps.llama-cache.outputs.cache-hit != 'true'
+        run: |
+          git clone --depth 1 --branch $env:LLAMA_TAG https://github.com/ggml-org/llama.cpp llama-src
+          $actual = git -C llama-src rev-parse HEAD
+          if ($actual -ne $env:LLAMA_COMMIT) { throw "commit $actual difere do fixado $env:LLAMA_COMMIT" }
+          cmake -S llama-src -B llama-src/build -G "Visual Studio 17 2022" -A x64 `
+            -DLLAMA_CURL=OFF -DGGML_NATIVE=OFF -DGGML_BACKEND_DL=ON -DGGML_CPU_ALL_VARIANTS=ON `
+            -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_SERVER=ON -DLLAMA_BUILD_TOOLS=ON
+          cmake --build llama-src/build --config Release -j 4
+          New-Item -ItemType Directory -Force build/engine-win | Out-Null
+          Copy-Item llama-src/build/bin/Release/llama-server.exe build/engine-win/
+          Copy-Item llama-src/build/bin/Release/*.dll build/engine-win/
+          Copy-Item llama-src/LICENSE build/engine-win/LICENSE.llama.cpp.txt
+          @{tag=$env:LLAMA_TAG; commit=$env:LLAMA_COMMIT; backend="cpu"; variants="GGML_CPU_ALL_VARIANTS"} | ConvertTo-Json | Out-File -Encoding utf8 build/engine-win/BUILD_INFO.json
+
+      - name: Motor executa no Windows
+        run: |
+          Get-ChildItem build/engine-win
+          ./build/engine-win/llama-server.exe --version
+
+      - name: Arte do instalador (a partir dos assets oficiais)
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: python scripts/make_installer_art.py
+
+      - name: Congelar aplicativo (PyInstaller)
+        run: |
+          pyinstaller packaging/windows/orakion.spec --noconfirm --distpath dist --workpath build/pyi
+          Copy-Item -Recurse build/engine-win dist/ORAKION/engine
+          python scripts/make_install_manifest.py dist/ORAKION
+          "{0:N1} MB" -f ((Get-ChildItem dist/ORAKION -Recurse | Measure-Object Length -Sum).Sum / 1MB)
+
+      - name: Executável congelado (sem Python instalado no caminho)
+        env:
+          ORAKION_HOME: ${{ runner.temp }}\oh-frozen
+        run: |
+          ./dist/ORAKION/orakion.exe verify-install
+          ./dist/ORAKION/orakion.exe hardware
+          ./dist/ORAKION/orakion.exe diagnose; if ($LASTEXITCODE -gt 1) { exit 1 } else { exit 0 }
+
+      - name: Instalador (NSIS)
+        run: |
+          $ver = python -c "import orakion; print(orakion.__version__)"
+          $nsis = if (Get-Command makensis -ErrorAction SilentlyContinue) { "makensis" } else { "${env:ProgramFiles(x86)}\NSIS\makensis.exe" }
+          if (-not (Test-Path $nsis) -and $nsis -ne "makensis") { choco install nsis -y --no-progress; $nsis = "${env:ProgramFiles(x86)}\NSIS\makensis.exe" }
+          & $nsis /V3 "/DVERSION=$ver" "/DDIST=$PWD\dist\ORAKION" "/DOUTFILE=$PWD\dist\ORAKION-AI-Professional-$ver-Setup.exe" packaging\windows\installer.nsi
+          Get-FileHash dist\*-Setup.exe -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  $(Split-Path $_.Path -Leaf)" } | Out-File -Encoding ascii dist\SHA256SUMS.txt
+          Get-Content dist\SHA256SUMS.txt
+
+      - name: Pacote mínimo de modelos (prova de inferência)
+        run: |
+          New-Item -ItemType Directory -Force smoke/src | Out-Null
+          Invoke-WebRequest -Uri $env:SMOKE_MODEL_URL -OutFile smoke/src/qwen2.5-1.5b-instruct-q4_k_m.gguf
+          $h = (Get-FileHash smoke/src/qwen2.5-1.5b-instruct-q4_k_m.gguf -Algorithm SHA256).Hash.ToLower()
+          if ($h -ne $env:SMOKE_MODEL_SHA256) { throw "SHA-256 do modelo de teste diverge: $h" }
+          python -m orakion.cli.main pack build dist/ORAKION-Modelos --source smoke/src models/manifests/qwen2.5-1.5b-instruct-q4_k_m.json
+
+      - name: Instalação silenciosa, diagnóstico com inferência real, captura e desinstalação
+        env:
+          ORAKION_HOME: ${{ runner.temp }}\oh-installed
+        run: |
+          $inst = "$env:RUNNER_TEMP\ORAKION AI"
+          $setup = Get-ChildItem dist\*-Setup.exe | Select-Object -First 1
+          $p = Start-Process -FilePath $setup.FullName -ArgumentList "/S","/D=$inst" -Wait -PassThru
+          "instalador: código $($p.ExitCode)"
+          if (-not (Test-Path "$inst\ORAKION.exe")) { throw "instalação não criou ORAKION.exe" }
+          & "$inst\orakion.exe" verify-install
+          & "$inst\orakion.exe" models list
+          & "$inst\orakion.exe" diagnose --engine
+          $diag = $LASTEXITCODE
+          New-Item -ItemType Directory -Force evidence | Out-Null
+          Copy-Item "$env:ORAKION_HOME\logs\diagnostics\*" evidence\
+          $env:QT_QPA_PLATFORM = "offscreen"
+          $g = Start-Process -FilePath "$inst\ORAKION.exe" -ArgumentList "--screenshot","$PWD\evidence\orakion-windows.png" -Wait -PassThru
+          "captura: código $($g.ExitCode)"
+          $u = Start-Process -FilePath "$inst\Desinstalar ORAKION AI.exe" -ArgumentList "/S","_?=$inst" -Wait -PassThru
+          "desinstalador: código $($u.ExitCode)"
+          Remove-Item -Recurse -Force "$inst\Desinstalar ORAKION AI.exe" -ErrorAction SilentlyContinue
+          if (Test-Path "$inst\ORAKION.exe") { throw "desinstalação não removeu o aplicativo" }
+          "dados do usuário preservados: $(Test-Path "$env:ORAKION_HOME\data\orakion.sqlite3")"
+          if ($diag -ne 0) { throw "diagnóstico com motor falhou (código $diag)" }
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: orakion-windows-installer
+          path: |
+            dist/*-Setup.exe
+            dist/SHA256SUMS.txt
+          retention-days: 14
+          compression-level: 0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: orakion-windows-evidence
+          path: |
+            evidence/
+            build-freeze.txt
+            build/engine-win/BUILD_INFO.json
+          retention-days: 30

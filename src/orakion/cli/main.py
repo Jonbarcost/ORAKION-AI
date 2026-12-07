@@ -435,6 +435,67 @@ def cmd_doctor(args) -> int:
         ctx.close()
 
 
+def cmd_diagnose(args) -> int:
+    from orakion.health.diagnose import run_diagnosis, save, to_markdown
+
+    ctx = _ctx(args)
+    try:
+        rep = run_diagnosis(ctx, engine=args.engine, deep=args.deep)
+        j, m = save(rep, ctx.config.logs_dir)
+        if args.json:
+            _print_json(rep)
+        else:
+            print(to_markdown(rep))
+            print(f"Relatório salvo em:\n  {m}\n  {j}")
+        return 0 if rep["status"] != "fail" else 1
+    finally:
+        ctx.close()
+
+
+def cmd_setup(args) -> int:
+    from orakion.setup.firstrun import run_first_run
+
+    def show(name, status, detail):
+        print(f"[{status.upper():5}] {name:<12} {detail}")
+
+    res = run_first_run(Path(args.home) if getattr(args, "home", None) else None,
+                        pack=Path(args.pack) if args.pack else None, on_step=show, verify_hashes=not args.quick)
+    print("Primeira execução concluída." if res.done else "Primeira execução INCOMPLETA: veja as falhas acima.")
+    return 0 if res.done else 1
+
+
+def cmd_pack(args) -> int:
+    from orakion.setup.modelpack import build_pack, verify_pack
+
+    def prog(name, done, total):
+        print(f"  [{done}/{total}] {name}")
+
+    if args.pack_cmd == "build":
+        idx = build_pack(Path(args.out), [Path(p) for p in args.manifests], Path(args.source), link=args.link,
+                         progress=prog)
+        print(f"Pacote criado em {args.out}: {len(idx['models'])} modelo(s)")
+        return 0
+    res = verify_pack(Path(args.dir), progress=prog, quick=args.quick)
+    for r in res:
+        print(f"[{'OK' if r['ok'] else 'FALHA'}] {r['file']}: {r['status']}")
+    return 0 if all(r["ok"] for r in res) else 1
+
+
+def cmd_verify_install(args) -> int:
+    from orakion.config import app_dir
+    from orakion.setup.integrity import verify_install
+
+    d = Path(args.dir) if args.dir else app_dir()
+    if d is None:
+        print("Use --dir: esta não é uma instalação empacotada.", file=sys.stderr)
+        return 2
+    bad = verify_install(d)
+    for b in bad:
+        print(f"[FALHA] {b['file']}: {b['status']}")
+    print("Instalação íntegra." if not bad else f"{len(bad)} arquivo(s) com problema.")
+    return 0 if not bad else 1
+
+
 def cmd_audit(args) -> int:
     ctx = _ctx(args)
     try:
@@ -612,6 +673,33 @@ def build_parser() -> argparse.ArgumentParser:
     d.add_argument("--deep", action="store_true", help="Recalcula SHA-256 do modelo")
     d.add_argument("--json", action="store_true")
     d.set_defaults(fn=cmd_doctor)
+
+    dg = sub.add_parser("diagnose", help="Diagnóstico completo do computador e da instalação (gera relatório)")
+    dg.add_argument("--engine", action="store_true", help="Inclui teste real do motor (carrega o modelo)")
+    dg.add_argument("--deep", action="store_true", help="Recalcula o SHA-256 de todos os modelos")
+    dg.add_argument("--json", action="store_true")
+    dg.set_defaults(fn=cmd_diagnose)
+
+    st = sub.add_parser("setup", help="Primeira execução: hardware, parâmetros, motor, modelos e diagnóstico")
+    st.add_argument("--pack", help="Pasta do pacote de modelos (ORAKION-Modelos)")
+    st.add_argument("--quick", action="store_true", help="Confere tamanhos em vez de recalcular SHA-256")
+    st.set_defaults(fn=cmd_setup)
+
+    pk = sub.add_parser("pack", help="Pacote local de modelos (montar/verificar)")
+    pks = pk.add_subparsers(dest="pack_cmd", required=True)
+    pb = pks.add_parser("build")
+    pb.add_argument("out")
+    pb.add_argument("--source", required=True, help="Pasta com os arquivos GGUF já baixados")
+    pb.add_argument("--link", action="store_true", help="Usa links físicos em vez de copiar")
+    pb.add_argument("manifests", nargs="+", help="Manifestos versionados (models/manifests/*.json)")
+    pv = pks.add_parser("verify")
+    pv.add_argument("dir")
+    pv.add_argument("--quick", action="store_true")
+    pk.set_defaults(fn=cmd_pack)
+
+    vi = sub.add_parser("verify-install", help="Confere o SHA-256 dos arquivos instalados (manifesto do build)")
+    vi.add_argument("--dir")
+    vi.set_defaults(fn=cmd_verify_install)
 
     au = sub.add_parser("audit", help="Trilha de auditoria")
     aus = au.add_subparsers(dest="audit_cmd", required=True)

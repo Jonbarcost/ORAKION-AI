@@ -14,7 +14,17 @@ import psutil
 
 GIB = 1024**3
 KV_BYTES = {"f16": 2.0, "q8_0": 1.0625, "q4_0": 0.5625}
-RAM_RESERVE_GIB = 2.5
+RAM_RESERVE_GIB = 2.5  # reserva máxima para o sistema operacional e a aplicação
+RAM_RESERVE_MIN_GIB = 1.25
+MOE_RESIDENT_EXPERT_SHARE = 0.55  # fração dos especialistas que precisa ficar residente no modo mmap (estimativa)
+
+
+def ram_reserve_gib(total_gib: float | None = None) -> float:
+    """Reserva proporcional à RAM total (8%), entre 1,25 e 2,5 GiB. 'Disponível' já exclui o que o sistema usa;
+    a reserva protege contra crescimento do próprio sistema e da aplicação durante a geração."""
+    if total_gib is None:
+        total_gib = psutil.virtual_memory().total / GIB
+    return round(min(RAM_RESERVE_GIB, max(RAM_RESERVE_MIN_GIB, total_gib * 0.08)), 2)
 VRAM_MARGIN_GIB = 1.0
 COMPUTE_OVERHEAD_GIB = 0.6
 
@@ -24,6 +34,7 @@ class HardwareBudget:
     ram_available_gib: float
     vram_free_gib: list[float] = field(default_factory=list)  # por GPU
     gpu_backend: str | None = None  # "cuda" | "vulkan" | "metal" | None (motor compilado para CPU)
+    ram_total_gib: float | None = None  # para a reserva proporcional (None: lê do sistema)
 
 
 @dataclass
@@ -40,6 +51,7 @@ class LaunchPlan:
     kv_gib: float = 0.0
     notes: list[str] = field(default_factory=list)
     reason: str | None = None
+    memory_mode: str = "resident"  # resident | mmap-moe (especialistas MoE paginados sob demanda)
 
     def extra_args(self, mmproj: str | None = None) -> list[str]:
         args = ["-ngl", str(self.n_gpu_layers)]
@@ -71,7 +83,7 @@ def plan_launch(weights_bytes: int, meta: dict, budget: HardwareBudget, ctx_size
     weights = (weights_bytes + extra_weights_bytes) / GIB
     layers = meta.get("n_layers") or 32
     is_moe = bool(meta.get("expert_count"))
-    ram = budget.ram_available_gib - RAM_RESERVE_GIB
+    ram = budget.ram_available_gib - ram_reserve_gib(budget.ram_total_gib)
     vram = max(budget.vram_free_gib) - VRAM_MARGIN_GIB if (budget.vram_free_gib and budget.gpu_backend) else 0.0
     attempts = []
     c = ctx_size
@@ -122,6 +134,19 @@ def plan_launch(weights_bytes: int, meta: dict, budget: HardwareBudget, ctx_size
             return LaunchPlan(True, "cpu", ctx, kvt, est_ram_gib=round(need, 2), weights_gib=round(weights, 2),
                               kv_gib=round(kv, 2), notes=notes)
         last = need
+    # 4) MoE em RAM limitada: os pesos são mapeados (mmap) e os especialistas pouco usados podem ser paginados
+    #    pelo sistema. Funciona com menos RAM, porém mais lento; a velocidade real é medida pelo diagnóstico.
+    if is_moe:
+        for ctx, kvt in attempts:
+            kv = kv_cache_gib(meta, ctx, kvt)
+            need_low = weights * 0.1 + weights * 0.9 * MOE_RESIDENT_EXPERT_SHARE + kv + COMPUTE_OVERHEAD_GIB
+            if need_low <= ram:
+                notes = ["memória ajustada: especialistas MoE carregados sob demanda (mmap); a velocidade pode cair "
+                         "se outros programas disputarem a RAM"]
+                if ctx < ctx_size:
+                    notes.append(f"contexto reduzido de {ctx_size} para {ctx} por memória")
+                return LaunchPlan(True, "cpu", ctx, kvt, est_ram_gib=round(need_low, 2), weights_gib=round(weights, 2),
+                                  kv_gib=round(kv, 2), notes=notes, memory_mode="mmap-moe")
     return LaunchPlan(False, "none", min_ctx, "q8_0", weights_gib=round(weights, 2),
                       reason=f"Não cabe: requer ~{last:.1f} GiB de RAM (disponível {ram:.1f} GiB após reserva) e "
                              f"VRAM livre {max(vram, 0):.1f} GiB. Use GPU, mais RAM ou um modelo menor.")

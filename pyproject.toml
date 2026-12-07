@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "orakion-ai"
-version = "0.2.0.dev0"
+version = "0.3.0.dev0"
 description = "ORAKION AI — plataforma de IA local, privada e offline (ORAKION COMMAND)."
 readme = "README.md"
 requires-python = ">=3.11"

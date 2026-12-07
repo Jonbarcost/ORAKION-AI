@@ -17,6 +17,7 @@ from orakion.core.tasks import TaskStore
 from orakion.errors import EngineUnavailable
 from orakion.guardian import network
 from orakion.guardian.audit import AuditLog
+from orakion.hardware.adaptive import SINGLE_MODEL_BELOW_GIB
 from orakion.hardware.detect import default_threads, detect
 from orakion.hardware.profiles import SYSTEM_RESERVE_GIB
 from orakion.inference.base import CancelToken, ChatEngine, ChatMessage, GenerationParams, StreamEvent
@@ -85,10 +86,13 @@ class EngineFacade:
 
 
 def hardware_budget(binary_has_gpu: bool) -> HardwareBudget:
-    hw = detect()
-    vram = [round((g.vram_total_gib or 0) * 0.9, 2) for g in hw.gpus if g.vram_total_gib] if binary_has_gpu else []
+    vram: list[float] = []
+    if binary_has_gpu:
+        hw = detect(full=False)
+        vram = [round((g.vram_total_gib or 0) * 0.9, 2) for g in hw.gpus if g.vram_total_gib]
     return HardwareBudget(ram_available_gib=ram_available_gib(), vram_free_gib=vram,
-                          gpu_backend="gpu" if vram else None)
+                          gpu_backend="gpu" if vram else None,
+                          ram_total_gib=psutil.virtual_memory().total / 1024**3)
 
 
 def engine_has_gpu(binary) -> bool:
@@ -158,8 +162,10 @@ def create_app_context(home: Path | None = None, *, engine: ChatEngine | None = 
             return build_engine(cfg)
     total_ram = psutil.virtual_memory().total / 1024**3
     vram_budget = sum(hardware_budget(gpu).vram_free_gib) if gpu else 0.0
+    # RAM limitada (< 24 GiB): um único modelo profissional carregado por vez (evita paginação e travamentos)
+    max_resident = min(cfg.engine.max_resident, 1 if total_ram < SINGLE_MODEL_BELOW_GIB else cfg.engine.max_resident)
     pool = ModelPool(factory, ram_budget_gib=max(1.0, total_ram - SYSTEM_RESERVE_GIB), vram_budget_gib=vram_budget,
-                     max_resident=cfg.engine.max_resident)
+                     max_resident=max_resident)
     eng = EngineFacade(pool, probe)
     memory = MemoryStore(db, audit)
     knowledge = KnowledgeStore(db, audit)

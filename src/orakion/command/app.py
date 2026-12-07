@@ -921,7 +921,13 @@ class MainWindow(QMainWindow):
 def main(home: str | None = None, argv: list[str] | None = None) -> int:
     from orakion.app import create_app_context
 
-    app = QApplication.instance() or QApplication(argv or sys.argv)
+    argv = list(argv or sys.argv)
+    shot = None
+    if "--screenshot" in argv:  # verificação automatizada: abre, captura a janela real e sai
+        i = argv.index("--screenshot")
+        shot = argv[i + 1] if i + 1 < len(argv) else "orakion.png"
+        del argv[i:i + 2]
+    app = QApplication.instance() or QApplication(argv)
     app.setApplicationName(PRODUCT_NAME)
     app.setStyleSheet(STYLE)
     app.setWindowIcon(brand.app_icon())
@@ -932,6 +938,14 @@ def main(home: str | None = None, argv: list[str] | None = None) -> int:
         return 1
     win = MainWindow(ctx)
     win.show()
+    if shot:
+        from PySide6.QtCore import QTimer
+
+        def grab():
+            win.grab().save(shot)
+            app.quit()
+
+        QTimer.singleShot(2500, grab)
     return app.exec()
 
 
