@@ -1,0 +1,440 @@
+"""CLI `orakion`. Ctrl+C durante uma resposta cancela somente a geração em curso."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import queue
+import sys
+import threading
+from pathlib import Path
+
+from orakion import PRODUCT_NAME, __version__
+from orakion.errors import OrakionError
+
+
+def _ctx(args, install_guard: bool = True):
+    from orakion.app import create_app_context
+
+    return create_app_context(Path(args.home) if args.home else None, install_guard=install_guard)
+
+
+def _print_json(obj) -> None:
+    print(json.dumps(obj, ensure_ascii=False, indent=2, default=str))
+
+
+# ---------------------------------------------------------------- comandos
+def cmd_init(args) -> int:
+    from orakion.guardian.auth import load_or_create_token
+
+    ctx = _ctx(args)
+    load_or_create_token(ctx.config.secrets_dir)
+    print(f"ORAKION_HOME: {ctx.config.home}")
+    print(f"Banco: {ctx.config.db_path}")
+    eng = ctx.config.resolve_llama_server()
+    print(f"Motor llama-server: {eng or 'NÃO ENCONTRADO (ver scripts/build_llama_cpp.sh)'}")
+    ctx.close()
+    return 0
+
+
+def cmd_hardware(args) -> int:
+    from orakion.hardware.detect import detect
+    from orakion.hardware.profiles import propose_profile
+
+    hw = detect()
+    prof = propose_profile(hw)
+    if args.json:
+        _print_json({"hardware": hw.to_dict(), "profile": prof.__dict__})
+        return 0
+    print(f"SO: {hw.os} {hw.os_version} ({hw.arch}) | Python {hw.python}")
+    print(f"CPU: {hw.cpu_model} | {hw.cpu_physical_cores} núcleos físicos / {hw.cpu_logical_cores} lógicos")
+    print(f"Instruções: {', '.join(hw.cpu_flags) or 'não verificado'}")
+    print(f"RAM: {hw.ram_total_gib} GiB total, {hw.ram_available_gib} GiB disponível")
+    print(f"Disco livre ({hw.disk_path}): {hw.disk_free_gib} GiB")
+    for g in hw.gpus:
+        print(f"GPU: {g.vendor} {g.name} VRAM={g.vram_total_gib or 'n/d'} driver={g.driver or 'n/d'} ({g.source})")
+    print(f"Aceleração: {', '.join(hw.acceleration)}")
+    print(f"Perfil proposto: {prof.name} — {prof.rationale}; modelos recomendados: {prof.recommended_params_b}")
+    for n in hw.not_verified:
+        print(f"  [não verificado] {n}")
+    return 0
+
+
+def cmd_models(args) -> int:
+    ctx = _ctx(args)
+    try:
+        if args.models_cmd == "import":
+            expected = args.sha256
+            license_, source, rev, lic_url, redis = args.license, args.source, None, None, None
+            name = args.name
+            if args.manifest:
+                man = json.loads(Path(args.manifest).read_text(encoding="utf-8"))
+                expected = expected or man.get("sha256")
+                license_ = license_ or man.get("license")
+                source = source or man.get("source")
+                name = name or man.get("name")
+                rev, lic_url, redis = man.get("source_revision"), man.get("license_url"), \
+                    man.get("redistribution_allowed")
+            if not license_ or not source:
+                print("Informe --license e --source (ou --manifest).", file=sys.stderr)
+                return 2
+            print("Verificando SHA-256 e metadados GGUF…")
+            m = ctx.catalog.import_file(args.path, license=license_, source=source, name=name,
+                                        expected_sha256=expected, copy=not args.link, license_url=lic_url,
+                                        source_revision=rev, redistribution_allowed=redis)
+            print(f"Importado: {m.id} | {m.name} | {m.architecture} {m.parameters} {m.quantization} | "
+                  f"sha256={m.sha256[:16]}… | licença={m.license}")
+        elif args.models_cmd == "list":
+            rows = ctx.catalog.list(include_removed=args.all)
+            if args.json:
+                _print_json(rows)
+            for r in rows if not args.json else []:
+                mf = r["manifest"]
+                sel = "*" if r["selected"] else " "
+                print(f"{sel} {r['id']}  {r['status']:<8} {mf['name']}  {mf.get('parameters')} "
+                      f"{mf.get('quantization')}  {r['size_bytes'] / 1024**3:.2f} GiB  licença={mf['license']}")
+            if not rows:
+                print("Nenhum modelo importado.")
+        elif args.models_cmd == "select":
+            m = ctx.catalog.select(args.id)
+            print(f"Selecionado: {m.name}")
+        elif args.models_cmd == "verify":
+            ids = [args.id] if args.id else [r["id"] for r in ctx.catalog.list()]
+            bad = 0
+            for i in ids:
+                r = ctx.catalog.verify(i)
+                bad += 0 if r["ok"] else 1
+                print(f"{i}: {r['status']} ({'confere' if r['ok'] else 'DIVERGE'})")
+            return 1 if bad else 0
+        elif args.models_cmd == "remove":
+            ctx.catalog.remove(args.id, delete_file=not args.keep_file)
+            print(f"Removido: {args.id}")
+        elif args.models_cmd == "show":
+            _print_json(ctx.catalog.get(args.id).model_dump())
+        return 0
+    finally:
+        ctx.close()
+
+
+def _run_stream(ctx, text, session_id, mode, quiet=False, seed=None) -> tuple[dict | None, str | None]:
+    """Executa a geração em thread; Ctrl+C no thread principal cancela."""
+    from orakion.inference.base import CancelToken
+
+    tok = CancelToken()
+    q: queue.Queue = queue.Queue()
+
+    def worker():
+        try:
+            for ev in ctx.chat.chat(text, session_id=session_id, mode=mode, cancel=tok, seed=seed):
+                q.put(ev)
+        except OrakionError as e:
+            q.put({"type": "error", "code": e.code, "message": e.message})
+        except Exception as e:  # noqa: BLE001
+            q.put({"type": "error", "code": "ORK_INTERNAL", "message": f"{type(e).__name__}: {e}"})
+        finally:
+            q.put(None)
+
+    th = threading.Thread(target=worker, daemon=True)
+    th.start()
+    done = None
+    sid = session_id
+    while True:
+        try:
+            ev = q.get(timeout=0.1)
+        except queue.Empty:
+            continue
+        except KeyboardInterrupt:
+            tok.cancel("user")
+            print("\n[cancelando…]", file=sys.stderr)
+            continue
+        if ev is None:
+            break
+        t = ev["type"]
+        if t == "task":
+            sid = ev["session_id"]
+        elif t == "delta":
+            sys.stdout.write(ev["text"])
+            sys.stdout.flush()
+        elif t in ("notice", "status") and not quiet:
+            print(f"[{ev['text']}]", file=sys.stderr)
+        elif t == "error":
+            print(f"\n[erro {ev['code']}] {ev['message']}", file=sys.stderr)
+            done = ev
+        elif t == "done":
+            done = ev
+    th.join(timeout=5)
+    print()
+    if done and done.get("type") == "done" and not quiet:
+        mt = done.get("metrics") or {}
+        print(f"[{done['status']} | {mt.get('completion_tokens')} tokens | {mt.get('tokens_per_s')} tok/s | "
+              f"TTFT {mt.get('ttft_ms')} ms | modelo {mt.get('model_name')} | tarefa {done['task_id']}]",
+              file=sys.stderr)
+    return done, sid
+
+
+def cmd_ask(args) -> int:
+    ctx = _ctx(args)
+    try:
+        done, sid = _run_stream(ctx, args.text, args.session, args.mode, quiet=args.quiet, seed=args.seed)
+        if args.json and done:
+            _print_json({"session_id": sid, **done})
+        return 0 if done and done.get("status") == "succeeded" else 1
+    finally:
+        ctx.close()
+
+
+def cmd_chat(args) -> int:
+    ctx = _ctx(args)
+    sid = args.session
+    mode = args.mode
+    print(f"{PRODUCT_NAME} {__version__} — modo {mode}. Comandos: /sair, /modo <nome>, /nova. "
+          "Ctrl+C cancela a resposta em curso.")
+    try:
+        while True:
+            try:
+                line = input("\nvocê › ").strip()
+            except (EOFError, KeyboardInterrupt):
+                print()
+                break
+            if not line:
+                continue
+            if line in ("/sair", "/exit", "/quit"):
+                break
+            if line == "/nova":
+                sid = None
+                print("[nova sessão]")
+                continue
+            if line.startswith("/modo"):
+                mode = line.split(maxsplit=1)[1] if " " in line else mode
+                print(f"[modo: {mode}]")
+                continue
+            print("orakion › ", end="", flush=True)
+            _, sid = _run_stream(ctx, line, sid, mode)
+        return 0
+    finally:
+        ctx.close()
+
+
+def cmd_sessions(args) -> int:
+    from orakion.storage.db import LOCAL_USER_ID
+    from orakion.util import to_local_display
+
+    ctx = _ctx(args)
+    try:
+        if args.sessions_cmd == "list":
+            for s in ctx.sessions.list(LOCAL_USER_ID, limit=args.limit):
+                print(f"{s['id']}  {to_local_display(s['updated_at'])}  ({s['message_count']} msgs)  {s['title']}")
+        elif args.sessions_cmd == "show":
+            for m in ctx.sessions.messages(args.id, LOCAL_USER_ID):
+                st = "" if m["status"] == "complete" else f" [{m['status']}]"
+                print(f"--- {m['role']}{st} {to_local_display(m['created_at'])}\n{m['content']}")
+        elif args.sessions_cmd == "search":
+            for r in ctx.sessions.search(LOCAL_USER_ID, args.query):
+                print(f"{r['session_id']}  {r['role']:<9} {r['snippet']}  — {r['title']}")
+        elif args.sessions_cmd == "export":
+            out = ctx.sessions.export(args.id, LOCAL_USER_ID, args.format)
+            if args.output:
+                Path(args.output).write_text(out, encoding="utf-8")
+                print(f"Exportado para {args.output}")
+            else:
+                print(out)
+        elif args.sessions_cmd == "delete":
+            ctx.sessions.delete(args.id, LOCAL_USER_ID)
+            ctx.audit.record(actor=LOCAL_USER_ID, action="session.delete", resource=args.id)
+            print(f"Sessão removida: {args.id}")
+        return 0
+    finally:
+        ctx.close()
+
+
+def cmd_bench(args) -> int:
+    from orakion.hardware.detect import detect
+    from orakion.inference.base import CancelToken, ChatMessage, GenerationParams
+    from orakion.util import utc_now
+
+    ctx = _ctx(args)
+    try:
+        m = ctx.catalog.selected()
+        ctx.engine.load(m.file_path, m.sha256)
+        prompt = [ChatMessage("user", "Escreva um parágrafo técnico sobre redes de computadores.")]
+        runs = []
+        for _ in range(args.runs):
+            usage = timings = None
+            for ev in ctx.engine.stream_chat(prompt, GenerationParams(max_tokens=args.tokens, temperature=0.0,
+                                                                      seed=42), CancelToken()):
+                if ev.kind == "done":
+                    usage, timings = ev.usage, ev.timings
+            runs.append({"prompt_tps": round(timings["prompt_per_second"], 2),
+                         "gen_tps": round(timings["predicted_per_second"], 2),
+                         "completion_tokens": usage["completion_tokens"]})
+        hw = detect()
+        result = {"at": utc_now(), "tokens": args.tokens, "runs": runs,
+                  "gen_tps_mean": round(sum(r["gen_tps"] for r in runs) / len(runs), 2),
+                  "engine_version": ctx.engine.version(), "threads": ctx.engine.health().get("threads"),
+                  "ctx_size": ctx.config.engine.ctx_size,
+                  "hardware": {"cpu": hw.cpu_model, "cores": hw.cpu_physical_cores, "ram_gib": hw.ram_total_gib,
+                               "gpu": [g.name for g in hw.gpus]}}
+        ctx.catalog.add_benchmark(m.id, result)
+        _print_json(result)
+        return 0
+    finally:
+        ctx.close()
+
+
+def cmd_doctor(args) -> int:
+    from orakion.health.check import run_checks
+
+    ctx = _ctx(args)
+    try:
+        rep = run_checks(ctx, deep=args.deep)
+        if args.json:
+            _print_json(rep)
+        else:
+            for c in rep["checks"]:
+                print(f"[{c['status'].upper():4}] {c['name']:<15} {c['detail']}")
+            print(f"Geral: {rep['status'].upper()}")
+        return 0 if rep["status"] != "fail" else 1
+    finally:
+        ctx.close()
+
+
+def cmd_audit(args) -> int:
+    ctx = _ctx(args)
+    try:
+        if args.audit_cmd == "verify":
+            v = ctx.audit.verify()
+            print(f"{'ÍNTEGRA' if v.ok else 'ADULTERADA'}: {v.count} eventos" +
+                  ("" if v.ok else f" — seq {v.first_bad_seq}: {v.reason}"))
+            return 0 if v.ok else 1
+        for e in reversed(ctx.audit.tail(args.limit)):
+            print(f"{e['at']} {e['actor']:<10} {e['action']:<18} {e['decision']:<5} {e['resource'] or ''} "
+                  f"{e['outcome'] or ''}")
+        return 0
+    finally:
+        ctx.close()
+
+
+def cmd_serve(args) -> int:
+    import uvicorn
+
+    from orakion.gateway.app import create_gateway
+    from orakion.guardian.network import is_local_address
+
+    ctx = _ctx(args)
+    host = args.host or ctx.config.gateway.host
+    if not is_local_address(host):
+        print("Modo Standalone escuta apenas loopback. Exposição em LAN pertence ao modo Central (F7).",
+              file=sys.stderr)
+        return 2
+    app = create_gateway(ctx)
+    print(f"Gateway em http://{host}:{args.port or ctx.config.gateway.port} (token em "
+          f"{ctx.config.secrets_dir / 'gateway.token'})")
+    try:
+        uvicorn.run(app, host=host, port=args.port or ctx.config.gateway.port, log_level="warning")
+    finally:
+        ctx.close()
+    return 0
+
+
+def cmd_desktop(args) -> int:
+    from orakion.command.app import main as desktop_main
+
+    return desktop_main(home=args.home)
+
+
+# ---------------------------------------------------------------- parser
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(prog="orakion", description=f"{PRODUCT_NAME} — Local Intelligence System")
+    p.add_argument("--home", help="Diretório de dados (padrão: ORAKION_HOME ou diretório do usuário)")
+    p.add_argument("--version", action="version", version=f"{PRODUCT_NAME} {__version__}")
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    sub.add_parser("init", help="Inicializa diretórios, banco e token local").set_defaults(fn=cmd_init)
+    h = sub.add_parser("hardware", help="Inventário de hardware e perfil proposto")
+    h.add_argument("--json", action="store_true")
+    h.set_defaults(fn=cmd_hardware)
+
+    m = sub.add_parser("models", help="Gerenciador de modelos")
+    ms = m.add_subparsers(dest="models_cmd", required=True)
+    mi = ms.add_parser("import", help="Importa um arquivo GGUF local (sem downloads)")
+    mi.add_argument("path")
+    mi.add_argument("--license")
+    mi.add_argument("--source")
+    mi.add_argument("--name")
+    mi.add_argument("--sha256", help="SHA-256 esperado (recusa se divergir)")
+    mi.add_argument("--manifest", help="Manifesto JSON versionado (models/manifests/*.json)")
+    mi.add_argument("--link", action="store_true", help="Referenciar no local em vez de copiar")
+    ml = ms.add_parser("list")
+    ml.add_argument("--all", action="store_true")
+    ml.add_argument("--json", action="store_true")
+    for name in ("select", "show", "remove"):
+        x = ms.add_parser(name)
+        x.add_argument("id")
+        if name == "remove":
+            x.add_argument("--keep-file", action="store_true")
+    mv = ms.add_parser("verify")
+    mv.add_argument("id", nargs="?")
+    m.set_defaults(fn=cmd_models)
+
+    for name, fn in (("ask", cmd_ask), ("chat", cmd_chat)):
+        a = sub.add_parser(name, help="Pergunta única" if name == "ask" else "Chat interativo")
+        if name == "ask":
+            a.add_argument("text")
+            a.add_argument("--json", action="store_true")
+            a.add_argument("--quiet", action="store_true")
+            a.add_argument("--seed", type=int)
+        a.add_argument("--session")
+        a.add_argument("--mode", default="equilibrado")
+        a.set_defaults(fn=fn)
+
+    s = sub.add_parser("sessions", help="Histórico")
+    ss = s.add_subparsers(dest="sessions_cmd", required=True)
+    sl = ss.add_parser("list")
+    sl.add_argument("--limit", type=int, default=30)
+    for name in ("show", "delete"):
+        ss.add_parser(name).add_argument("id")
+    se = ss.add_parser("search")
+    se.add_argument("query")
+    sx = ss.add_parser("export")
+    sx.add_argument("id")
+    sx.add_argument("--format", choices=["md", "json"], default="md")
+    sx.add_argument("--output")
+    s.set_defaults(fn=cmd_sessions)
+
+    b = sub.add_parser("bench", help="Benchmark curto do modelo selecionado")
+    b.add_argument("--tokens", type=int, default=128)
+    b.add_argument("--runs", type=int, default=2)
+    b.set_defaults(fn=cmd_bench)
+
+    d = sub.add_parser("doctor", help="Diagnóstico de saúde")
+    d.add_argument("--deep", action="store_true", help="Recalcula SHA-256 do modelo")
+    d.add_argument("--json", action="store_true")
+    d.set_defaults(fn=cmd_doctor)
+
+    au = sub.add_parser("audit", help="Trilha de auditoria")
+    aus = au.add_subparsers(dest="audit_cmd", required=True)
+    aus.add_parser("verify")
+    at = aus.add_parser("tail")
+    at.add_argument("--limit", type=int, default=30)
+    au.set_defaults(fn=cmd_audit)
+
+    sv = sub.add_parser("serve", help="Gateway HTTP local (loopback)")
+    sv.add_argument("--host")
+    sv.add_argument("--port", type=int)
+    sv.set_defaults(fn=cmd_serve)
+
+    sub.add_parser("desktop", help="Abre o ORAKION COMMAND").set_defaults(fn=cmd_desktop)
+    return p
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    try:
+        return args.fn(args)
+    except OrakionError as e:
+        print(f"[erro {e.code}] {e.message}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

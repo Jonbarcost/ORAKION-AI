@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "name": "Qwen2.5 1.5B Instruct (Q4_K_M)",
+  "format": "gguf",
+  "architecture": "qwen2",
+  "quantization": "Q4_K_M",
+  "file_name": "qwen2.5-1.5b-instruct-q4_k_m.gguf",
+  "sha256": "6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e",
+  "size_bytes": 1117320736,
+  "license": "Apache-2.0",
+  "license_url": "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/blob/91cad51170dc346986eccefdc2dd33a9da36ead9/LICENSE",
+  "redistribution_allowed": true,
+  "source": "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF",
+  "source_revision": "91cad51170dc346986eccefdc2dd33a9da36ead9",
+  "role": "Modelo de desenvolvimento F1 (perfil Lite/Standard em CPU). Candidato, não obrigação; 7–8B a avaliar no LAB.",
+  "obtained_at": "2026-12-07",
+  "verified": "SHA-256 local igual ao x-linked-etag publicado pela origem"
+}

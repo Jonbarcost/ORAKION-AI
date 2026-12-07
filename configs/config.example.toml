@@ -1,0 +1,17 @@
+# Copie para $ORAKION_HOME/config.toml. Todos os campos são opcionais.
+default_mode = "equilibrado"   # instantaneo | equilibrado | profundo
+
+[engine]
+# llama_server_path = "/opt/orakion/runtime/llama.cpp/llama-server"
+threads = 0            # 0 = núcleos físicos
+ctx_size = 4096
+start_timeout_s = 120
+max_restarts = 3       # circuit breaker: reinícios permitidos na janela
+restart_window_s = 300
+
+[network]
+allow_external = false # padrão: nenhuma comunicação externa (somente loopback)
+
+[gateway]
+host = "127.0.0.1"     # Standalone: somente loopback
+port = 8765

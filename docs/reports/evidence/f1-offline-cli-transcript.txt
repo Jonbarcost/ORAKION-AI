@@ -1,0 +1,49 @@
+## namespace: 1 linhas de rota (1 = só cabeçalho, sem rota padrão)
+egress externo: [Errno 101] Network is unreachable
+## orakion ask (namespace sem rede)
+[Carregando modelo Qwen2.5 1.5B Instruct (Q4_K_M)…]
+RAM significa "Random Access Memory". É uma parte do computador onde o sistema operacional e programas estão armazenados temporariamente.
+[succeeded | 29 tokens | 15.23 tok/s | TTFT 854.3 ms | modelo Qwen2.5 1.5B Instruct (Q4_K_M) | tarefa tsk_44e039e3232149489a0ccc6fe13f107a]
+## orakion bench
+{
+  "at": "2026-12-07T13:37:19.543Z",
+  "tokens": 128,
+  "runs": [
+    {
+      "prompt_tps": 145.59,
+      "gen_tps": 16.56,
+      "completion_tokens": 128
+    },
+    {
+      "prompt_tps": 12.37,
+      "gen_tps": 16.22,
+      "completion_tokens": 128
+    },
+    {
+      "prompt_tps": 15.41,
+      "gen_tps": 17.03,
+      "completion_tokens": 128
+    }
+  ],
+  "gen_tps_mean": 16.6,
+  "engine_version": "version: 1.1.1-dev (build 1, commit 90cbf22)",
+  "threads": 4,
+  "ctx_size": 4096,
+  "hardware": {
+    "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+    "cores": 4,
+    "ram_gib": 15.71,
+    "gpu": []
+  }
+}
+## orakion doctor --deep
+[OK  ] database        integridade ok (/home/user/orakion-home/data/orakion.sqlite3)
+[OK  ] audit_chain     34 eventos íntegros
+[OK  ] engine          version: 1.1.1-dev (build 1, commit 90cbf22) | processo sob demanda
+[OK  ] model           Qwen2.5 1.5B Instruct (Q4_K_M): SHA-256 confere
+[OK  ] disk            56.6 GiB livres em /home/user/orakion-home
+[OK  ] memory          15.1 GiB disponíveis de 15.7 GiB
+[OK  ] network_policy  Offline (sem rede externa; egress bloqueado)
+Geral: OK
+## orakion audit verify
+ÍNTEGRA: 37 eventos

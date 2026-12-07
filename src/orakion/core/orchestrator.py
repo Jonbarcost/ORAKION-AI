@@ -1,0 +1,223 @@
+"""Core: orquestra uma conversa como tarefa com estados, orçamento, cancelamento e evidências.
+
+Fluxo F1: validação -> tarefa (pending) -> persistência da mensagem -> fila do motor ->
+running -> roteamento de modelo -> montagem de contexto -> inferência em streaming ->
+persistência da resposta com métricas e procedência -> estado terminal -> auditoria.
+"""
+
+from __future__ import annotations
+
+import threading
+import time
+from collections.abc import Iterator
+
+from orakion import __version__
+from orakion.core.modes import CognitiveMode, get_mode, system_prompt
+from orakion.core.sessions import SessionStore
+from orakion.core.tasks import TaskStore
+from orakion.errors import BudgetExceeded, InvalidRequest, OrakionError
+from orakion.guardian.audit import AuditLog
+from orakion.inference.base import CancelToken, ChatEngine, ChatMessage, GenerationParams
+from orakion.inference.router import route
+from orakion.model_manager.catalog import ModelCatalog
+from orakion.storage.db import LOCAL_USER_ID
+
+MAX_INPUT_CHARS = 32_000
+
+
+def build_context(history: list[dict], mode: CognitiveMode) -> list[ChatMessage]:
+    """Seleciona as mensagens mais recentes dentro do limite de mensagens e de caracteres do modo.
+
+    Mensagens canceladas/falhas do assistente não entram no contexto (não são fonte confiável).
+    """
+    usable = [m for m in history if m["role"] in ("user", "assistant") and m["status"] == "complete"]
+    usable = usable[-mode.history_messages:]
+    picked: list[dict] = []
+    budget = mode.context_char_budget
+    for m in reversed(usable):
+        cost = len(m["content"])
+        if picked and cost > budget:
+            break
+        picked.append(m)
+        budget -= cost
+    picked.reverse()
+    out = [ChatMessage("system", system_prompt(mode))]
+    out += [ChatMessage(m["role"], m["content"]) for m in picked]
+    return out
+
+
+class ChatService:
+    def __init__(self, *, catalog: ModelCatalog, engine: ChatEngine, sessions: SessionStore, tasks: TaskStore,
+                 audit: AuditLog, ctx_size: int):
+        self.catalog = catalog
+        self.engine = engine
+        self.sessions = sessions
+        self.tasks = tasks
+        self.audit = audit
+        self.ctx_size = ctx_size
+        self._gen_lock = threading.Lock()  # fila: uma geração por vez no motor local
+        self._active: dict[str, CancelToken] = {}
+        self._active_lock = threading.Lock()
+
+    def cancel_task(self, task_id: str, user_id: str = LOCAL_USER_ID) -> bool:
+        self.tasks.get(task_id, user_id)
+        with self._active_lock:
+            tok = self._active.get(task_id)
+        if tok:
+            tok.cancel("user")
+            return True
+        return False
+
+    def chat(self, text: str, *, session_id: str | None = None, mode: str = "equilibrado",
+             cancel: CancelToken | None = None, user_id: str = LOCAL_USER_ID,
+             correlation_id: str | None = None, seed: int | None = None) -> Iterator[dict]:
+        text = (text or "").strip()
+        if not text:
+            raise InvalidRequest("Mensagem vazia.")
+        if len(text) > MAX_INPUT_CHARS:
+            raise InvalidRequest(f"Mensagem excede {MAX_INPUT_CHARS} caracteres.")
+        m = get_mode(mode)
+        cancel = cancel or CancelToken()
+        if session_id is None:
+            session_id = self.sessions.create(user_id, title=text.splitlines()[0][:60])["id"]
+        else:
+            self.sessions.get(session_id, user_id)
+
+        budget = {"max_tokens": m.max_tokens, "timeout_s": m.timeout_s, "history_messages": m.history_messages,
+                  "context_char_budget": m.context_char_budget, "tool_calls": 0, "iterations": 1}
+        task = self.tasks.create(user_id=user_id, session_id=session_id, kind="chat", mode=m.key, budget=budget,
+                                 correlation_id=correlation_id)
+        tid, corr = task["id"], task["correlation_id"]
+        self.sessions.add_message(session_id, "user", text, task_id=tid)
+        self.audit.record(actor=user_id, action="task.created", resource=tid, correlation_id=corr,
+                          detail={"kind": "chat", "mode": m.key, "input_chars": len(text)})
+        with self._active_lock:
+            self._active[tid] = cancel
+        yield {"type": "task", "task_id": tid, "session_id": session_id, "correlation_id": corr, "mode": m.key}
+
+        parts: list[str] = []
+        model = None
+        state = "pending"
+        try:
+            acquired = False
+            while not cancel.cancelled:
+                if self._gen_lock.acquire(timeout=0.2):
+                    acquired = True
+                    break
+            if not acquired:
+                self._finish_cancelled(tid, corr, user_id, session_id, "", None, {}, state)
+                yield {"type": "done", "status": "cancelled", "task_id": tid, "message_id": None, "metrics": {}}
+                return
+            try:
+                self.tasks.transition(tid, "running", "motor alocado")
+                state = "running"
+                self.audit.record(actor="core", action="task.started", resource=tid, correlation_id=corr)
+                decision = route(self.catalog, self.ctx_size, loaded_sha=self.engine.loaded_model())
+                model = decision.model
+                if decision.notice:
+                    yield {"type": "notice", "text": decision.notice}
+                if self.engine.loaded_model() != model.sha256:
+                    yield {"type": "status", "text": f"Carregando modelo {model.name}…"}
+                    self.engine.load(model.file_path, model.sha256)
+                    self.audit.record(actor="core", action="model.loaded", resource=model.id, correlation_id=corr,
+                                      detail={"sha256": model.sha256, "engine": self.engine.name})
+                messages = build_context(self.sessions.messages(session_id, user_id), m)
+                params = GenerationParams(max_tokens=m.max_tokens, temperature=m.temperature, timeout_s=m.timeout_s,
+                                          seed=seed)
+                inner = CancelToken()
+                unlink = cancel.on_cancel(lambda: inner.cancel(cancel.reason or "user"))
+                timer = threading.Timer(m.timeout_s, lambda: inner.cancel("timeout"))
+                timer.daemon = True
+                timer.start()
+                t0 = time.perf_counter()
+                ttft = None
+                usage = timings = finish = None
+                try:
+                    for ev in self.engine.stream_chat(messages, params, inner):
+                        if ev.kind == "delta":
+                            if ttft is None:
+                                ttft = time.perf_counter() - t0
+                            parts.append(ev.text)
+                            yield {"type": "delta", "text": ev.text}
+                        elif ev.kind == "done":
+                            usage, timings, finish = ev.usage, ev.timings, ev.finish_reason
+                finally:
+                    timer.cancel()
+                    unlink()
+                total = time.perf_counter() - t0
+                metrics = self._metrics(model, decision.fallback, m, total, ttft, usage, timings, finish, len(parts))
+                if inner.cancelled and inner.reason == "timeout":
+                    raise BudgetExceeded(f"Tempo limite do modo '{m.label}' ({m.timeout_s:.0f}s) excedido.",
+                                         detail={"metrics": metrics})
+                if inner.cancelled:
+                    mid = self._finish_cancelled(tid, corr, user_id, session_id, "".join(parts), model, metrics,
+                                                 state)
+                    yield {"type": "done", "status": "cancelled", "task_id": tid, "message_id": mid,
+                           "metrics": metrics}
+                    return
+                content = "".join(parts)
+                mid = self.sessions.add_message(session_id, "assistant", content, "complete", task_id=tid,
+                                                model_id=model.id, metrics=metrics)
+                self.sessions.touch(session_id)
+                self.tasks.transition(tid, "succeeded", f"resposta persistida {mid}")
+                state = "succeeded"
+                self.audit.record(actor="core", action="task.completed", resource=tid, outcome="succeeded",
+                                  correlation_id=corr, detail={"message_id": mid, "output_chars": len(content),
+                                                               "completion_tokens": metrics.get("completion_tokens")})
+                yield {"type": "done", "status": "succeeded", "task_id": tid, "message_id": mid, "metrics": metrics}
+            finally:
+                self._gen_lock.release()
+        except OrakionError as e:
+            if state in ("pending", "running"):
+                mid = None
+                if parts:
+                    mid = self.sessions.add_message(session_id, "assistant", "".join(parts), "failed", task_id=tid,
+                                                    model_id=model.id if model else None,
+                                                    metrics=e.detail.get("metrics"))
+                self.tasks.transition(tid, "failed", e.message[:200], error_code=e.code, error_message=e.message)
+                self.audit.record(actor="core", action="task.failed", resource=tid, outcome=e.code,
+                                  correlation_id=corr, detail={"message_id": mid})
+            yield {"type": "error", "code": e.code, "message": e.message, "task_id": tid}
+        except GeneratorExit:
+            # Consumidor abandonou o stream (ex.: cliente desconectou): tratar como cancelamento.
+            cancel.cancel("client_disconnected")
+            if state in ("pending", "running"):
+                self._finish_cancelled(tid, corr, user_id, session_id, "".join(parts), model, {}, state)
+            raise
+        except Exception as e:
+            if state in ("pending", "running"):
+                self.tasks.transition(tid, "failed", "erro interno", error_code="ORK_INTERNAL",
+                                      error_message=f"{type(e).__name__}: {e}")
+                self.audit.record(actor="core", action="task.failed", resource=tid, outcome="ORK_INTERNAL",
+                                  correlation_id=corr, detail={"error": type(e).__name__})
+            raise
+        finally:
+            with self._active_lock:
+                self._active.pop(tid, None)
+
+    def _finish_cancelled(self, tid, corr, user_id, session_id, content, model, metrics, state) -> str | None:
+        mid = None
+        if content:
+            mid = self.sessions.add_message(session_id, "assistant", content, "cancelled", task_id=tid,
+                                            model_id=model.id if model else None, metrics=metrics)
+        self.tasks.transition(tid, "cancelled", "cancelado pelo usuário")
+        self.audit.record(actor=user_id, action="task.cancelled", resource=tid, outcome="cancelled",
+                          correlation_id=corr, detail={"partial_chars": len(content), "message_id": mid})
+        return mid
+
+    def _metrics(self, model, fallback, mode, total, ttft, usage, timings, finish, n_deltas) -> dict:
+        completion = (usage or {}).get("completion_tokens")
+        prompt = (usage or {}).get("prompt_tokens")
+        tps = (timings or {}).get("predicted_per_second")
+        if tps is None and completion and total > 0:
+            tps = completion / total
+        return {
+            "model_id": model.id, "model_name": model.name, "model_sha256": model.sha256, "fallback": fallback,
+            "engine": self.engine.name, "engine_version": self.engine.version(), "orakion_version": __version__,
+            "mode": mode.key, "max_tokens": mode.max_tokens, "temperature": mode.temperature,
+            "ttft_ms": round(ttft * 1000, 1) if ttft is not None else None, "total_ms": round(total * 1000, 1),
+            "prompt_tokens": prompt, "completion_tokens": completion if completion is not None else n_deltas,
+            "tokens_per_s": round(tps, 2) if tps else None,
+            "prompt_tokens_per_s": round((timings or {}).get("prompt_per_second") or 0, 2) or None,
+            "finish_reason": finish,
+        }

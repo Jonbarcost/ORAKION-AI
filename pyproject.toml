@@ -1,0 +1,59 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "orakion-ai"
+version = "0.1.0.dev0"
+description = "ORAKION AI — plataforma de IA local, privada e offline (ORAKION COMMAND)."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { file = "LICENSE" }
+authors = [{ name = "ORAKION" }]
+# Versões fixadas: ver requirements.lock (com hashes) para a instalação offline.
+dependencies = [
+    "pydantic==2.13.5",
+    "httpx==0.29.0",
+    "psutil==7.2.2",
+    "gguf==0.19.0",
+    "numpy==2.5.3",
+]
+
+[project.optional-dependencies]
+gateway = ["fastapi==0.165.2", "uvicorn==0.54.0"]
+desktop = ["PySide6==6.8.1"]
+dev = ["pytest==9.1.1", "ruff==0.17.6"]
+
+[project.scripts]
+orakion = "orakion.cli.main:main"
+
+[project.gui-scripts]
+orakion-command = "orakion.command.app:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+orakion = ["storage/migrations/*.sql", "command/assets/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+    "engine: requer llama-server e um modelo GGUF real (ORAKION_TEST_MODEL)",
+    "desktop: requer PySide6",
+    "offline: deve ser executado dentro de namespace de rede sem egress (scripts/run_offline_tests.sh)",
+]
+addopts = "-ra"
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "BLE"]
+ignore = ["S101", "S110", "S603", "S607", "S608"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S", "B", "BLE"]
+"scripts/**" = ["S", "E402"]
