@@ -41,21 +41,21 @@ def mem() -> dict:
     return {"total_gib": round(d["MemTotal"], 2), "available_gib": round(d["MemAvailable"], 2)}
 
 
-def proc_stats(pid: int) -> tuple[float, int]:
+def proc_stats(pid: int) -> dict:
     st = Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()
-    majflt = int(st[9])
-    hwm = next(int(x.split()[1]) for x in Path(f"/proc/{pid}/status").read_text().splitlines()
-               if x.startswith("VmHWM")) / 2**20
-    return round(hwm, 2), majflt
+    kv = {x.split(":")[0]: int(x.split()[1]) / 2**20 for x in Path(f"/proc/{pid}/status").read_text().splitlines()
+          if x.startswith(("VmHWM", "RssAnon", "RssFile"))}
+    return {"rss_peak_gib": round(kv["VmHWM"], 2), "rss_anon_gib": round(kv["RssAnon"], 2),
+            "rss_file_gib": round(kv["RssFile"], 2), "major_page_faults": int(st[9])}
 
 
-def run(binary: str, model: str, threads: int) -> dict:
+def run(binary: str, model: str, threads: int, extra: list[str]) -> dict:
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
     t0 = time.monotonic()
     p = subprocess.Popen([binary, "-m", model, "-c", "4096", "-t", str(threads), "--host", "127.0.0.1", "--port",
-                          str(port), "--no-webui", "--offline", "-np", "1"],
+                          str(port), "--no-webui", "--offline", "-np", "1", *extra],
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
         while time.monotonic() - t0 < 900:
@@ -77,11 +77,10 @@ def run(binary: str, model: str, threads: int) -> dict:
         total_s = time.monotonic() - t1
         j = r.json()
         tm = j.get("timings", {})
-        hwm, majflt = proc_stats(p.pid)
         return {"load_s": round(load_s, 1), "request_s": round(total_s, 1),
                 "prompt_ms": round(tm.get("prompt_ms", 0)), "tokens": tm.get("predicted_n"),
-                "tok_s": round(tm.get("predicted_per_second", 0), 2), "rss_peak_gib": hwm,
-                "major_page_faults": majflt, "finish": j["choices"][0].get("finish_reason")}
+                "tok_s": round(tm.get("predicted_per_second", 0), 2), **proc_stats(p.pid),
+                "finish": j["choices"][0].get("finish_reason")}
     finally:
         p.terminate()
         try:
@@ -97,6 +96,7 @@ def main() -> None:
     ap.add_argument("--pressure", type=float, nargs="+", default=[0, 4, 7])
     ap.add_argument("--binary", default=os.environ.get("ORAKION_LLAMA_SERVER", "llama-server"))
     ap.add_argument("--threads", type=int, default=os.cpu_count() or 4)
+    ap.add_argument("--extra", default="", help="argumentos extras do llama-server (ex.: --no-repack)")
     a = ap.parse_args()
     results = []
     for gib in a.pressure:
@@ -107,7 +107,10 @@ def main() -> None:
             ready.wait(300)
         before = mem()
         print(f"pressão {gib} GiB — memória disponível {before['available_gib']} GiB", flush=True)
-        res = {"pressure_gib": gib, "mem_before": before, **run(a.binary, a.model, a.threads)}
+        res = {"pressure_gib": gib, "engine_args": a.extra, "mem_before": before,
+               **run(a.binary, a.model, a.threads, a.extra.split())}
+        # o OOM do sistema pode matar o processo de pressão em vez do motor: sem ele, a medição não vale
+        res["pressure_process_alive"] = bool(h.is_alive()) if h else None
         print(res, flush=True)
         results.append(res)
         save(a, results)  # grava a cada cenário: uma interrupção não perde o que já foi medido

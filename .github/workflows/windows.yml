@@ -133,6 +133,8 @@ jobs:
           $env:QT_QPA_PLATFORM = "offscreen"
           $g = Start-Process -FilePath "$inst\ORAKION.exe" -ArgumentList "--screenshot","$PWD\evidence\orakion-windows.png" -Wait -PassThru
           "captura: código $($g.ExitCode)"
+          if (Test-Path "$env:ORAKION_HOME\logs\gui-falhas.log") { Get-Content "$env:ORAKION_HOME\logs\gui-falhas.log" }
+          if (Test-Path "$PWD\evidence\orakion-windows.png") { "captura gerada" } else { "captura NÃO gerada" }
           $u = Start-Process -FilePath "$inst\Desinstalar ORAKION AI.exe" -ArgumentList "/S","_?=$inst" -Wait -PassThru
           "desinstalador: código $($u.ExitCode)"
           Remove-Item -Recurse -Force "$inst\Desinstalar ORAKION AI.exe" -ErrorAction SilentlyContinue

@@ -1,0 +1,27 @@
+{
+  "model": "gpt-oss-20b-MXFP4.gguf",
+  "threads": 4,
+  "prompt": "Explique em três frases o que é um backup incremental.",
+  "host": "container Linux 4 vCPU / 15,7 GiB, sem GPU, sem swap",
+  "results": [
+    {
+      "pressure_gib": 0.0,
+      "engine_args": "",
+      "mem_before": {
+        "total_gib": 15.71,
+        "available_gib": 15.03
+      },
+      "load_s": 54.5,
+      "request_s": 14.6,
+      "prompt_ms": 3782,
+      "tokens": 81,
+      "tok_s": 7.43,
+      "rss_peak_gib": 13.23,
+      "rss_anon_gib": 11.04,
+      "rss_file_gib": 1.92,
+      "major_page_faults": 693,
+      "finish": "stop",
+      "pressure_process_alive": null
+    }
+  ]
+}
