@@ -1,0 +1,447 @@
+"""Renderização e interação do ORAK (QWidget + QPainter, sem dependências externas).
+
+Fidelidade: o corpo é a arte aprovada (base refinada só na região facial) e os olhos CALMOS são a camada original
+do pacote. As demais expressões (prestativo, observador, concentrado, preocupado) são desenhadas proceduralmente
+nas MESMAS coordenadas da arte (279×409; olhos em (107,148) e (182,148)), seguindo a prancha de expressões.
+
+Rastreamento ocular: somente eventos Qt das janelas do próprio aplicativo (filtro de eventos da aplicação,
+restrito à janela hospedeira e suas janelas filhas, como menus). Nenhum hook global, nenhuma leitura do cursor
+fora da janela, nenhuma coordenada armazenada ou transmitida — só o alvo atual em memória.
+"""
+
+from __future__ import annotations
+
+import math
+from importlib import resources
+
+from PySide6.QtCore import QElapsedTimer, QEvent, QPointF, QRectF, Qt, QTimer, Signal
+from PySide6.QtGui import QAction, QColor, QPainter, QPainterPath, QPen, QPixmap, QRadialGradient
+from PySide6.QtWidgets import QApplication, QMenu, QWidget
+
+from orakion.command.orak.gaze import smooth, target_offset
+from orakion.command.orak.state import LABELS, OrakState, OrakStateMachine, Snapshot
+
+ART_W, ART_H = 279, 409
+EYE_L, EYE_R, EYE_Y = 107.0, 182.0, 148.0
+FACE = QPointF((EYE_L + EYE_R) / 2, EYE_Y)
+EMBLEM = QPointF(143.0, 289.0)
+HEAD_RECT = QRectF(0, 0, ART_W, 252)  # modo recolhido: só a cabeça
+ACCENT = QColor("#FF4E37")
+CORE = QColor("#FFB08A")
+HOT = QColor("#FFE6D2")
+
+FPS_ACTIVE, FPS_IDLE, FPS_BUSY = 60, 30, 24
+
+
+def _asset(name: str) -> QPixmap:
+    ref = resources.files("orakion.command") / "assets" / "orak" / name
+    with resources.as_file(ref) as p:
+        pm = QPixmap(str(p))
+    if pm.isNull():
+        raise RuntimeError(f"Asset do ORAK ausente: {name}")
+    return pm
+
+
+def _glow_stroke(p: QPainter, path: QPainterPath, width: float) -> None:
+    """Traço luminoso em camadas (brilho moderado, sem flashes)."""
+    for w, color, alpha in ((width * 4.2, ACCENT, 28), (width * 2.8, ACCENT, 55), (width * 1.8, ACCENT, 120),
+                            (width, CORE, 235), (width * 0.45, HOT, 255)):
+        c = QColor(color)
+        c.setAlpha(alpha)
+        p.setPen(QPen(c, w, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
+        p.drawPath(path)
+
+
+def _glow_fill(p: QPainter, path: QPainterPath) -> None:
+    for w, alpha in ((14, 26), (9, 50), (5, 100)):
+        c = QColor(ACCENT)
+        c.setAlpha(alpha)
+        p.setPen(QPen(c, w, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawPath(path)
+    p.setPen(Qt.PenStyle.NoPen)
+    g = QRadialGradient(path.boundingRect().center(), path.boundingRect().width() / 2)
+    g.setColorAt(0, HOT)
+    g.setColorAt(0.55, CORE)
+    g.setColorAt(1, ACCENT)
+    p.setBrush(g)
+    p.drawPath(path)
+
+
+def _eye_path(kind: str, cx: float, cy: float, side: int) -> tuple[QPainterPath, bool]:
+    """Forma de um olho em coordenadas da arte. side=-1 esquerdo, +1 direito. Retorna (caminho, preenchido)."""
+    path = QPainterPath()
+    if kind == "helpful":  # arco ∩ (prestativo / sucesso / orientando)
+        path.moveTo(cx - 15, cy + 5)
+        path.quadTo(cx, cy - 10, cx + 15, cy + 5)
+        return path, False
+    if kind == "processing":  # arco ∪ fino (concentrado, olhos semicerrados)
+        path.moveTo(cx - 14, cy - 1)
+        path.quadTo(cx, cy + 8, cx + 14, cy - 1)
+        return path, False
+    if kind == "observing":  # pálpebra superior reta e inclinada para o centro (olhar analítico)
+        inner = -side
+        top_in, top_out = cy - 1 + 2.5, cy - 4
+        x_in, x_out = cx + inner * 16, cx - inner * 16
+        path.moveTo(x_out, top_out)
+        path.lineTo(x_in, top_in)
+        path.quadTo(cx, cy + 9, x_out, top_out)
+        return path, True
+    if kind == "warning":  # cantos internos elevados (preocupação discreta), olho menor
+        inner = -side
+        x_in, x_out = cx + inner * 13, cx - inner * 13
+        path.moveTo(x_out, cy - 1)
+        path.lineTo(x_in, cy - 6)
+        path.quadTo(cx + inner * 2, cy + 7, x_out, cy - 1)
+        return path, True
+    raise ValueError(kind)
+
+
+def _expression_layer(kind: str) -> QPixmap:
+    pm = QPixmap(ART_W, ART_H)
+    pm.fill(Qt.GlobalColor.transparent)
+    p = QPainter(pm)
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    for cx, side in ((EYE_L, -1), (EYE_R, 1)):
+        path, filled = _eye_path(kind, cx, EYE_Y, side)
+        if filled:
+            _glow_fill(p, path)
+        else:
+            _glow_stroke(p, path, 4.2 if kind == "helpful" else 3.2)
+    p.end()
+    return pm
+
+
+EXPRESSION = {
+    OrakState.IDLE: "calm", OrakState.GUIDING: "helpful", OrakState.OBSERVING: "observing",
+    OrakState.PROCESSING: "processing", OrakState.SUCCESS: "helpful", OrakState.WARNING: "warning",
+    OrakState.DISABLED: "calm",
+}
+
+
+class OrakWidget(QWidget):
+    help_requested = Signal()
+    settings_changed = Signal(dict)
+
+    def __init__(self, machine: OrakStateMachine | None = None, *, height: int = 88, reduced_motion: bool = False,
+                 collapsed: bool = False, parent: QWidget | None = None):
+        super().__init__(parent)
+        self.machine = machine or OrakStateMachine()
+        self.machine.listeners.append(self._on_state)
+        self._snap: Snapshot = self.machine.snapshot()
+        self._base = _asset("orak_base_refinada.png")
+        self._layers = {"calm": _asset("orak_olhos.png")}
+        for k in ("helpful", "processing", "observing", "warning"):
+            self._layers[k] = _expression_layer(k)
+        self._cache: dict[tuple, QPixmap] = {}
+        self.reduced_motion = reduced_motion
+        self.collapsed = collapsed
+        self.suggestion: str | None = None  # indicador discreto (nunca balão automático)
+        self.suggestions_muted = False
+        self._target = (0.0, 0.0)
+        self._look = (0.0, 0.0)
+        self._clock = QElapsedTimer()
+        self._clock.start()
+        self._last_ms = self._clock.elapsed()
+        self._state_since = 0.0
+        self._next_blink = 4.0
+        self._timer = QTimer(self)
+        self._timer.timeout.connect(self._tick)
+        self._fps = 0
+        self._hosts: set[int] = set()
+        self.frames = 0  # contador para medição de custo (não persistido)
+        self.setObjectName("orak")
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setAccessibleName("ORAK, assistente contextual")
+        self.set_height(height)
+        self._update_a11y()
+        app = QApplication.instance()
+        if app is not None:
+            app.installEventFilter(self)
+
+    # ------------------------------------------------------------------ configuração
+    def set_height(self, h: int) -> None:
+        self._height = max(56, min(int(h), 112))
+        self._apply_size()
+
+    def set_collapsed(self, on: bool) -> None:
+        self.collapsed = bool(on)
+        self._apply_size()
+        self.settings_changed.emit({"orak_collapsed": self.collapsed})
+
+    def set_reduced_motion(self, on: bool) -> None:
+        self.reduced_motion = bool(on)
+        self._kick()
+        self.update()
+        self.settings_changed.emit({"orak_reduced_motion": self.reduced_motion})
+
+    def _apply_size(self) -> None:
+        if self.collapsed:
+            h = 40
+            w = round(h * ART_W / HEAD_RECT.height()) + 4
+        else:
+            h = self._height
+            w = round(h * ART_W / ART_H) + 8
+        self.setFixedSize(w, h + 6)
+        self._cache.clear()
+        self.update()
+
+    def set_suggestion(self, text: str | None) -> None:
+        self.suggestion = text
+        self._update_a11y()
+        self.update()
+
+    # ------------------------------------------------------------------ estado
+    def _on_state(self, snap: Snapshot) -> None:
+        if snap.state != self._snap.state:
+            self._state_since = self._now()
+        self._snap = snap
+        self._update_a11y()
+        self._kick()
+        self.update()
+
+    @property
+    def state(self) -> OrakState:
+        return self._snap.state
+
+    def _update_a11y(self) -> None:
+        label = LABELS[self._snap.state]
+        extra = f" — {self._snap.detail}" if self._snap.detail and self._snap.detail != label else ""
+        tip = f"ORAK · {label}{extra}\nClique ou Enter: ajuda contextual · botão direito: opções"
+        if self.suggestion and not self.suggestions_muted:
+            tip += f"\nSugestão disponível: {self.suggestion}"
+        self.setToolTip(tip)
+        self.setAccessibleDescription(f"{label}{extra}")
+
+    # ------------------------------------------------------------------ olhar (eventos Qt da própria janela)
+    def _belongs(self, obj) -> bool:
+        if not isinstance(obj, QWidget):
+            return False
+        host = self.window()
+        if host is self:  # ainda sem janela hospedeira
+            return False
+        top = obj.window()
+        for _ in range(8):  # menus/popups pertencentes à janela também contam
+            if top is host:
+                return True
+            parent = top.parentWidget()
+            if parent is None:
+                return False
+            top = parent.window()
+        return False
+
+    def eventFilter(self, obj, ev):  # noqa: N802 - API Qt
+        et = ev.type()
+        if et in (QEvent.Type.MouseMove, QEvent.Type.Polish, QEvent.Type.Leave, QEvent.Type.WindowDeactivate,
+                  QEvent.Type.WindowStateChange) and self._belongs(obj):
+            if et == QEvent.Type.Polish:
+                obj.setMouseTracking(True)  # movimentos sem botão pressionado também chegam
+            elif et == QEvent.Type.MouseMove and self.isVisible() and self._snap.state != OrakState.DISABLED:
+                self.look_at_global(ev.globalPosition())
+            elif et == QEvent.Type.Leave and obj is self.window():
+                self.look_center()
+            elif et == QEvent.Type.WindowDeactivate and obj is self.window():
+                self.look_center()
+            elif et == QEvent.Type.WindowStateChange and obj is self.window():
+                self._kick()
+        return False  # nunca consome eventos: cliques, seleção e rolagem seguem intactos
+
+    def track_window(self) -> None:
+        """Ativa rastreamento de movimento em todos os widgets já existentes da janela hospedeira."""
+        w = self.window()
+        w.setMouseTracking(True)
+        for child in w.findChildren(QWidget):
+            child.setMouseTracking(True)
+
+    def face_center(self) -> QPointF:
+        s, ox, oy = self._layout()
+        return QPointF(ox + FACE.x() * s, oy + FACE.y() * s)
+
+    def look_at_global(self, gpos: QPointF) -> None:
+        local = self.mapFromGlobal(gpos.toPoint())
+        fc = self.face_center()
+        self._target = target_offset(fc.x(), fc.y(), local.x(), local.y())
+        self._kick()
+
+    def look_center(self) -> None:
+        self._target = (0.0, 0.0)
+        self._kick()
+
+    # ------------------------------------------------------------------ animação adaptativa
+    def _now(self) -> float:
+        return self._clock.elapsed() / 1000.0
+
+    def _wanted_fps(self) -> int:
+        if not self.isVisible() or self._snap.state == OrakState.DISABLED or self.window().isMinimized():
+            return 0
+        moving = abs(self._look[0] - self._target[0]) + abs(self._look[1] - self._target[1]) > 0.02
+        if self.reduced_motion:
+            return FPS_ACTIVE if moving else 0  # sem flutuação/piscada: só acomoda o olhar e para
+        if moving:
+            return FPS_ACTIVE
+        if self._snap.state in (OrakState.PROCESSING, OrakState.OBSERVING):
+            return FPS_BUSY  # menos atividade durante inferência
+        return FPS_IDLE
+
+    def _kick(self) -> None:
+        fps = self._wanted_fps()
+        if fps == 0:
+            self._timer.stop()
+        elif fps != self._fps or not self._timer.isActive():
+            self._timer.start(round(1000 / fps))
+            self._last_ms = self._clock.elapsed()
+        self._fps = fps
+
+    def _tick(self) -> None:
+        now_ms = self._clock.elapsed()
+        dt = (now_ms - self._last_ms) / 1000.0
+        self._last_ms = now_ms
+        self._look = smooth(self._look, self._target, dt)
+        self.machine.tick()  # expira SUCCESS/WARNING
+        self.frames += 1
+        self.update()
+        self._kick()
+
+    def showEvent(self, e):  # noqa: N802
+        super().showEvent(e)
+        self.track_window()
+        self._kick()
+
+    def hideEvent(self, e):  # noqa: N802
+        self._timer.stop()
+        self._fps = 0
+        self._target = self._look = (0.0, 0.0)
+        super().hideEvent(e)
+
+    # ------------------------------------------------------------------ desenho
+    def _layout(self) -> tuple[float, float, float]:
+        src = HEAD_RECT if self.collapsed else QRectF(0, 0, ART_W, ART_H)
+        avail_h = self.height() - 6
+        s = min((self.width() - 4) / src.width(), avail_h / src.height())
+        ox = (self.width() - src.width() * s) / 2
+        oy = 3 + (avail_h - src.height() * s) / 2
+        return s, ox, oy
+
+    def _scaled(self, key: str, pm: QPixmap, s: float) -> QPixmap:
+        dpr = self.devicePixelRatioF()
+        ck = (key, round(s, 4), dpr, self.collapsed)
+        hit = self._cache.get(ck)
+        if hit is None:
+            hit = pm.scaled(max(1, round(ART_W * s * dpr)), max(1, round(ART_H * s * dpr)),
+                            Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
+            hit.setDevicePixelRatio(dpr)
+            self._cache[ck] = hit
+        return hit
+
+    def paintEvent(self, e):  # noqa: N802
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+        s, ox, oy = self._layout()
+        t = self._now()
+        motion = not self.reduced_motion and self._snap.state != OrakState.DISABLED
+        float_y = math.sin(t * 1.5) * 1.5 if motion else 0.0  # 1–2 px de tela
+        p.save()
+        if self.collapsed:
+            p.setClipRect(QRectF(0, 0, self.width(), self.height()))
+        p.translate(ox, oy + float_y)
+        if motion and not self.collapsed:  # inclinação mínima da cabeça na direção do olhar (≤ 1°)
+            pivot = QPointF(ART_W / 2 * s, 250 * s)
+            p.translate(pivot)
+            p.rotate(self._look[0] / 9.0 * 1.0)
+            p.translate(-pivot)
+        if self._snap.state == OrakState.DISABLED:
+            p.setOpacity(0.45)
+        p.drawPixmap(0, 0, self._scaled("base", self._base, s))
+        self._paint_effects(p, s, t, motion)
+        # olhos: camada independente, deslocada em pixels da arte
+        kind = EXPRESSION[self._snap.state]
+        p.translate(self._look[0] * s, self._look[1] * s)
+        if motion and kind in ("calm", "observing") and self._blinking(t):
+            p.translate(0, EYE_Y * s)
+            p.scale(1, 0.12)
+            p.translate(0, -EYE_Y * s)
+        p.drawPixmap(0, 0, self._scaled(kind, self._layers[kind], s))
+        p.restore()
+        if self.suggestion and not self.suggestions_muted:
+            r = max(3.0, self.height() * 0.045)
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(ACCENT)
+            p.drawEllipse(QPointF(self.width() - r - 2, r + 2), r, r)
+        if self.hasFocus():
+            c = QColor("#F5EDE4")
+            c.setAlpha(110)
+            p.setPen(QPen(c, 1.2, Qt.PenStyle.DashLine))
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.drawRoundedRect(QRectF(0.5, 0.5, self.width() - 1, self.height() - 1), 6, 6)
+        p.end()
+
+    def _blinking(self, t: float) -> bool:
+        if t >= self._next_blink + 0.14:
+            # próxima piscada entre 4 e 9 s (pseudoaleatório determinístico pelo tempo)
+            self._next_blink = t + 4.0 + (math.sin(t * 12.9898) * 43758.5453 % 1.0 + 1.0) % 1.0 * 5.0
+        return self._next_blink <= t < self._next_blink + 0.14
+
+    def _paint_effects(self, p: QPainter, s: float, t: float, motion: bool) -> None:
+        st = self._snap.state
+        age = t - self._state_since
+        if st in (OrakState.PROCESSING, OrakState.GUIDING, OrakState.SUCCESS) and not self.collapsed:
+            pulse = 0.5 + 0.5 * math.sin(t * 3.0) if (motion and st == OrakState.PROCESSING) else 0.6
+            g = QRadialGradient(EMBLEM * s, 16 * s)
+            c = QColor(ACCENT)
+            c.setAlpha(int(70 + 80 * pulse))
+            g.setColorAt(0, c)
+            c2 = QColor(ACCENT)
+            c2.setAlpha(0)
+            g.setColorAt(1, c2)
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(g)
+            p.drawEllipse(EMBLEM * s, 16 * s, 16 * s)
+        if st == OrakState.OBSERVING and motion:  # arcos de varredura discretos ao redor do anel
+            c = QColor(ACCENT)
+            c.setAlpha(120)
+            p.setPen(QPen(c, max(1.0, 3.2 * s), Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            r = QRectF((FACE.x() - 132) * s, (FACE.y() - 140) * s, 264 * s, 264 * s)
+            start = int((t * 70) % 360 * 16)
+            p.drawArc(r, start, 50 * 16)
+            p.drawArc(r, start + 180 * 16, 30 * 16)
+        if st == OrakState.SUCCESS and motion and age < 1.2 and not self.collapsed:  # um único anel suave na base
+            k = age / 1.2
+            c = QColor(ACCENT)
+            c.setAlpha(int(140 * (1 - k)))
+            p.setPen(QPen(c, max(1.0, 2.5 * s)))
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.drawEllipse(QPointF(129 * s, 395 * s), (40 + 50 * k) * s, (6 + 7 * k) * s)
+
+    # ------------------------------------------------------------------ interação
+    def mousePressEvent(self, e):  # noqa: N802
+        if e.button() == Qt.MouseButton.LeftButton:
+            self.machine.acknowledge()
+            self.help_requested.emit()
+            e.accept()
+        else:
+            super().mousePressEvent(e)
+
+    def keyPressEvent(self, e):  # noqa: N802
+        if e.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Space):
+            self.machine.acknowledge()
+            self.help_requested.emit()
+            e.accept()
+        else:
+            super().keyPressEvent(e)
+
+    def contextMenuEvent(self, e):  # noqa: N802
+        m = QMenu(self)
+        a_help = QAction("Ajuda contextual", m)
+        a_help.triggered.connect(self.help_requested.emit)
+        a_col = QAction("Expandir" if self.collapsed else "Recolher", m)
+        a_col.triggered.connect(lambda: self.set_collapsed(not self.collapsed))
+        a_rm = QAction("Movimento reduzido", m, checkable=True, checked=self.reduced_motion)
+        a_rm.triggered.connect(self.set_reduced_motion)
+        a_hide = QAction("Ocultar ORAK", m)
+        a_hide.triggered.connect(lambda: self.settings_changed.emit({"orak_enabled": False}))
+        for a in (a_help, a_col, a_rm, a_hide):
+            m.addAction(a)
+        m.exec(e.globalPos())
