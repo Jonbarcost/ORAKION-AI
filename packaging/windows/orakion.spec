@@ -9,7 +9,8 @@ ROOT = Path(SPECPATH).parent.parent  # noqa: F821 (SPECPATH é injetado pelo PyI
 ICON = str(ROOT / "packaging" / "windows" / "art" / "orakion.ico")
 
 datas = collect_data_files("orakion", includes=["**/*.sql", "**/*.png", "**/*.svg", "**/*.json"])
-hidden = collect_submodules("orakion") + ["gguf"]
+hidden = (collect_submodules("orakion") + ["gguf", "pypdf", "docx", "openpyxl"]
+          + collect_submodules("pygments.lexers") + collect_submodules("pygments.styles"))
 excludes = ["tkinter", "fastapi", "uvicorn", "starlette", "pytest", "PySide6.QtWebEngineCore",
             "PySide6.QtWebEngineWidgets", "PySide6.Qt3DCore", "PySide6.QtQuick", "PySide6.QtQml",
             "PySide6.QtMultimedia", "PySide6.QtCharts", "PySide6.QtDataVisualization"]
