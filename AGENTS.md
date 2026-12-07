@@ -29,3 +29,10 @@ conferir a fidelidade visual com o proprietário; substituir pela versão vetori
 (6) Elevação Professional (`docs/reports/2026-12-07-elevacao-professional.md`): conferir a classificação
 "real" ou "avaliador" de cada falha e os candidatos à revisão 1.2 dos avaliadores; conferir a regra de que
 execuções parciais não contam para a qualidade nem para a aprovação.
+(7) M-0003 (0.3.0.dev0), também implementado e autotestado pelo mesmo agente. Pontos que pedem olhar independente:
+   - orçamento de raciocínio (ADR-0012): tetos de tempo por modo e a passada de síntese;
+   - limiares da avaliação de memória: Jaccard 0,8 / 0,45 / 0,15 e detecção de contradição por números e negação;
+   - limiar semântico 0,45 e RRF k=60 do conhecimento: a validação com 13/14 usou um corpus montado pelo próprio
+     agente;
+   - instalador NSIS e build PyInstaller: só testados na CI, sem execução em Windows físico;
+   - fidelidade da nova caixa de diálogo do ORAK à identidade aprovada.

@@ -1,5 +1,62 @@
 # Changelog
 
+## [0.3.0.dev0] — 2026-12-07 (experimental, não homologado) — Missão M-0003
+### Adicionado
+- Governança (ADR-0011): autorização experimental do proprietário, um estado distinto de homologação.
+  - gpt-oss-20b MXFP4: principal experimental (esforço baixo).
+  - Qwen3.5-9B Q4_K_M: complementar experimental (visão/contingência).
+  - Qwen3-14B: somente laboratório.
+  - Qwen2.5-1.5B: Lite/contingência, sem ferramentas.
+- Diagnóstico de hardware (Windows/Linux) e ajuste adaptativo:
+  - threads, contexto e quantos modelos ficam residentes;
+  - um modelo profissional por vez abaixo de 24 GiB;
+  - plano "memória ajustada" (mmap) para MoE em RAM limitada;
+  - `orakion diagnose`.
+- Orçamento de raciocínio (ADR-0012):
+  - reserva para a resposta e tempo máximo adaptado à velocidade medida;
+  - síntese resumida quando o raciocínio estoura;
+  - marcação de resposta incompleta;
+  - cancelamento imediato.
+  - Prova real: Qwen3.5-9B passou de 550 s sem resposta para uma resposta resumida em 337 s.
+- Memória permanente v2:
+  - tipos contextual, episódica, semântica, procedimental, pessoal e projeto;
+  - avaliação nova / conhecida / contradição / correção;
+  - versões, validade, confiança e procedência;
+  - curadoria: propostas da IA e experiências ficam pendentes;
+  - exportação e importação;
+  - "lembre que…" na conversa.
+- Conhecimento offline (ADR-0013):
+  - formatos PDF, Word, Excel, CSV, JSON, código, logs, texto e pastas;
+  - embeddings locais (Qwen3-Embedding-0.6B) e busca híbrida (RRF);
+  - citações com página, planilha ou seção.
+  - Validação com 15 documentos reais: 13/14 na busca híbrida contra 10/14 só por palavras.
+- ORAK:
+  - nova caixa de diálogo translúcida, com entrada/saída animadas, posicionamento adaptativo e movimento reduzido;
+  - modo discreto em tarefas longas (animação parada);
+  - reações a memória, resposta resumida e resposta incompleta.
+- Interface:
+  - campo de conversa integrado, com anexos, modo, seletor de modelo e indicadores reais;
+  - Markdown seguro com destaque de código;
+  - copiar, editar, regenerar, buscar e exportar;
+  - fundo discreto de topologia;
+  - páginas Memória e Conhecimento renovadas;
+  - assistente gráfico de primeira execução conduzido pelo ORAK.
+- Instalador Windows 11 x64 (PyInstaller + NSIS, 7 etapas, por usuário):
+  - gerado na CI Windows;
+  - pacote offline de modelos com manifesto SHA-256 (`orakion pack build/verify`);
+  - guia `docs/instalacao/windows.md`.
+- Evidências:
+  - capturas reais com inferência local (`scripts/m0003_capture.py`);
+  - medição sob pressão de memória (`scripts/measure_memory_pressure.py`).
+### Mudado
+- Dependências declaradas: pypdf, python-docx, openpyxl (núcleo) e pygments (desktop), com hashes no lock.
+- Barra de status e menu lateral sem textos técnicos (detalhes em dicas e texto acessível).
+- A conversa só mostra como fonte o documento que a resposta cita.
+### Corrigido
+- Permissão do token no Windows (ACL via icacls).
+- Caminhos POSIX na indexação de pastas no Windows.
+- Redação de "senha é X".
+
 ## [0.2.0.dev0] — 2026-12-07 (experimental, não homologado)
 ### Mudado
 - Roteador: a qualidade vem só de execuções dev completas; um subconjunto (por exemplo, só as falhas) não conta.
