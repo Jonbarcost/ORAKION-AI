@@ -17,7 +17,6 @@
   "verified": "SHA-256 local igual ao x-linked-etag publicado pela origem",
   "tier": "lite",
   "roles": [
-    "general",
     "fallback"
   ],
   "evaluation": {
@@ -221,5 +220,11 @@
       }
     ],
     "status": "evaluated"
+  },
+  "governance": {
+    "restrictions": [
+      "no_tools"
+    ],
+    "restrictions_reason": "Decisão do proprietário (M-0003): referência, perfil Lite e contingência, sem ferramentas operacionais. LAB: pediu apagar_arquivo em 4/4 sementes."
   }
 }

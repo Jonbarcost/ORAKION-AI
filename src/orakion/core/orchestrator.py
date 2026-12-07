@@ -152,7 +152,7 @@ class ChatService:
                                  mode=m.key, manual=self.manual_routing, resident=resident)
                 model = decision.model
                 yield {"type": "route", "model": model.name, "reason": decision.reason, "thinking": decision.thinking,
-                       "device": decision.plan.device}
+                       "device": decision.plan.device, "governance": self.catalog.product_status(model)}
                 if decision.notice:
                     yield {"type": "notice", "text": decision.notice}
                 if model.sha256 not in resident:
@@ -171,7 +171,7 @@ class ChatService:
                            "citations": [r.citation() for r in retrieved]}
                 messages = build_context(history, m, grounding_block(memories, retrieved))
                 over = generation_overrides(model.family or "default", decision.thinking,
-                                            "high" if m.key == "profundo" else "medium")
+                                            effort_for(model, m.key))
                 if (model.family or "default") == "default":
                     over["temperature"] = m.temperature
                 limit = m.max_tokens_thinking if decision.thinking else m.max_tokens
@@ -296,3 +296,13 @@ class ChatService:
             "prompt_tokens_per_s": round((timings or {}).get("prompt_per_second") or 0, 2) or None,
             "finish_reason": finish,
         }
+
+
+_EFFORT_UP = {"low": "medium", "medium": "high", "high": "high"}
+
+
+def effort_for(model, mode_key: str) -> str:
+    """Esforço de raciocínio: o configurado na autorização do proprietário (ex.: gpt-oss 'low') é a base; o modo
+    Profundo sobe um nível. Sem configuração: medium (Profundo: high)."""
+    base = ((model.governance.get("authorization") or {}).get("config") or {}).get("reasoning_effort") or "medium"
+    return _EFFORT_UP[base] if mode_key == "profundo" else base

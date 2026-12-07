@@ -43,6 +43,9 @@ class ModelManifest(BaseModel):
     extra_files: list[dict] = Field(default_factory=list, description="fragmentos GGUF e projetor visual (mmproj)")
     evaluation: dict = Field(default_factory=lambda: {"status": "not_evaluated"},
                              description="resumo do ORAKION LAB; aprovação só com avaliação real")
+    governance: dict = Field(default_factory=dict, description=(
+        "decisões do proprietário: authorization (autorização EXPERIMENTAL supervisionada, distinta de "
+        "homologação), restrictions (lab_only, no_tools), reviews (revisões independentes)"))
     file_path: str | None = None
     managed: bool = True
     imported_at: str | None = None

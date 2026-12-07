@@ -151,5 +151,28 @@
   },
   "approved": false,
   "notes": "Prioridade 3. Executável nesta estação (pico RSS medido 13,16 GiB). Esforço de raciocínio low/medium/high.",
-  "procedure": "docs/procedures/instalar-e-avaliar-modelo.md"
+  "procedure": "docs/procedures/instalar-e-avaliar-modelo.md",
+  "governance": {
+    "authorization": {
+      "level": "experimental",
+      "by": "proprietário (Missão M-0003, 2026-12-07)",
+      "at": "2026-12-07",
+      "justification": "Modelo principal da implantação experimental supervisionada; esforço baixo como configuração inicial (LAB: dev 68/71, holdout 14/14, ferramentas 6/6).",
+      "roles": [
+        "general",
+        "reasoning",
+        "code",
+        "planning",
+        "document"
+      ],
+      "config": {
+        "reasoning_effort": "low"
+      },
+      "requires_before_homologation": [
+        "revisão independente",
+        "validação em hardware físico do proprietário"
+      ]
+    },
+    "restrictions": []
+  }
 }

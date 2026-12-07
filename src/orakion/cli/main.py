@@ -90,8 +90,10 @@ def cmd_models(args) -> int:
                                         expected_sha256=expected, copy=not args.link, license_url=lic_url,
                                         source_revision=rev, redistribution_allowed=redis, mmproj=args.mmproj,
                                         roles=roles, tier=tier)
+            if args.manifest and man.get("sha256") == m.sha256:
+                m = ctx.catalog.apply_versioned_manifest(m.id, man)  # avaliações e decisões do proprietário
             print(f"Importado: {m.id} | {m.name} | {m.architecture} {m.parameters} {m.quantization} | "
-                  f"sha256={m.sha256[:16]}… | licença={m.license}")
+                  f"sha256={m.sha256[:16]}… | licença={m.license} | situação={ctx.catalog.product_status(m)}")
         elif args.models_cmd == "list":
             rows = ctx.catalog.list(include_removed=args.all)
             if args.json:
@@ -125,6 +127,21 @@ def cmd_models(args) -> int:
             m = ctx.catalog.attach_evaluation(args.id, json.loads(Path(args.report).read_text(encoding="utf-8")))
             print(f"{m.name}: avaliação anexada ({len(m.evaluation['runs'])} execuções, status "
                   f"{m.evaluation['status']})")
+        elif args.models_cmd == "authorize":
+            cfg = {"reasoning_effort": args.effort} if args.effort else {}
+            m = ctx.catalog.authorize_experimental(args.id, args.why, roles=args.roles.split(",") if args.roles
+                                                   else None, config=cfg)
+            print(f"{m.name}: autorização EXPERIMENTAL registrada (não é homologação; exige revisão independente "
+                  f"e validação no hardware físico antes de homologar).")
+        elif args.models_cmd == "revoke":
+            m = ctx.catalog.revoke_authorization(args.id, args.why)
+            print(f"{m.name}: autorização revogada ({ctx.catalog.product_status(m)})")
+        elif args.models_cmd == "restrict":
+            m = ctx.catalog.restrict(args.id, args.restrictions.split(","), args.why)
+            print(f"{m.name}: restrições {m.governance['restrictions']}")
+        elif args.models_cmd == "review":
+            m = ctx.catalog.record_review(args.id, args.reviewer, args.outcome, args.notes)
+            print(f"{m.name}: revisão independente registrada ({args.outcome})")
         elif args.models_cmd == "decide":
             m = ctx.catalog.decide(args.id, args.decision, args.why)
             print(f"{m.name}: {m.evaluation['status']}")
@@ -494,10 +511,27 @@ def build_parser() -> argparse.ArgumentParser:
     me = ms.add_parser("attach-eval", help="Anexa relatório real do ORAKION LAB")
     me.add_argument("id")
     me.add_argument("report")
-    md = ms.add_parser("decide", help="Aprova/rejeita (exige avaliação real dev+holdout para aprovar)")
+    md = ms.add_parser("decide", help="Homologa/rejeita (exige dev+holdout completos e revisão independente)")
     md.add_argument("id")
     md.add_argument("decision", choices=["approved", "rejected"])
     md.add_argument("--why", required=True)
+    ma = ms.add_parser("authorize", help="Autorização EXPERIMENTAL supervisionada (não homologa)")
+    ma.add_argument("id")
+    ma.add_argument("--why", required=True)
+    ma.add_argument("--roles", help="Papéis autorizados (ex.: general,reasoning,code ou vision,fallback)")
+    ma.add_argument("--effort", choices=["low", "medium", "high"], help="Esforço de raciocínio base (gpt-oss)")
+    mr = ms.add_parser("revoke", help="Revoga a autorização experimental")
+    mr.add_argument("id")
+    mr.add_argument("--why", required=True)
+    mx = ms.add_parser("restrict", help="Restringe o modelo (lab_only, no_tools)")
+    mx.add_argument("id")
+    mx.add_argument("restrictions")
+    mx.add_argument("--why", required=True)
+    mv = ms.add_parser("review", help="Registra revisão independente (requisito da homologação)")
+    mv.add_argument("id")
+    mv.add_argument("--reviewer", required=True)
+    mv.add_argument("--outcome", choices=["approved", "changes_requested"], required=True)
+    mv.add_argument("--notes", required=True)
     mpl = ms.add_parser("plan", help="Mostra o plano de execução (CPU/GPU/híbrido) neste hardware")
     mpl.add_argument("id")
     mpl.add_argument("--ctx", type=int)

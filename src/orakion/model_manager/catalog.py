@@ -260,17 +260,113 @@ class ModelCatalog:
         if not justification or len(justification.strip()) < 10:
             raise InvalidRequest("Justificativa obrigatória (mínimo 10 caracteres).")
         m = self.get(model_id)
-        runs = m.evaluation.get("runs", [])
         if decision == "approved":
-            splits = {r.get("split") for r in runs if not r.get("subset")}  # execuções parciais não contam
-            if not {"dev", "holdout"} <= splits:
-                raise PolicyDenied("Aprovação recusada: o modelo precisa de avaliação real e completa no LAB nos "
-                                   "splits dev e holdout. Modelos não avaliados não podem ser declarados aprovados.")
+            require_complete_evaluation(m, "Homologação")
+            if not any(r.get("outcome") == "approved" for r in m.governance.get("reviews", [])):
+                raise PolicyDenied("Homologação recusada: falta revisão independente registrada "
+                                   "('orakion models review'). A autorização experimental não substitui a revisão.")
         m.evaluation = {**m.evaluation, "status": decision, "decided_by": actor, "decided_at": utc_now(),
                         "justification": justification.strip()}
         self.db.execute("UPDATE model_manifests SET manifest_json=? WHERE id=?", (m.model_dump_json(), model_id))
         self._audit(f"model.{decision}", "allow", model_id, decision, {"justification": justification[:200]}, actor)
         return m
+
+    def authorize_experimental(self, model_id: str, justification: str, *, actor: str = "usr_local",
+                               roles: list[str] | None = None, config: dict | None = None) -> ModelManifest:
+        """Autorização EXPERIMENTAL supervisionada pelo proprietário: permite o uso no produto, sinalizado como
+        experimental, sem homologar. Exige a mesma avaliação completa (dev + holdout) e respeita restrições."""
+        if not justification or len(justification.strip()) < 10:
+            raise InvalidRequest("Justificativa obrigatória (mínimo 10 caracteres).")
+        m = self.get(model_id)
+        if "lab_only" in m.governance.get("restrictions", []):
+            raise PolicyDenied(f"{m.name} está restrito ao laboratório; não pode ser autorizado no produto.")
+        require_complete_evaluation(m, "Autorização experimental")
+        if roles is not None:
+            bad = set(roles) - VALID_ROLES
+            if bad:
+                raise InvalidRequest(f"Papéis inválidos: {sorted(bad)}")
+        auth = {"level": "experimental", "by": actor, "at": utc_now(), "justification": justification.strip(),
+                "roles": roles or m.roles, "config": config or {}, "requires_before_homologation":
+                ["revisão independente", "validação em hardware físico do proprietário"]}
+        m.governance = {**m.governance, "authorization": auth}
+        self.db.execute("UPDATE model_manifests SET manifest_json=? WHERE id=?", (m.model_dump_json(), model_id))
+        self._audit("model.authorize_experimental", "allow", model_id, "authorized",
+                    {"justification": justification[:200], "config": auth["config"]}, actor)
+        return m
+
+    def revoke_authorization(self, model_id: str, justification: str, actor: str = "usr_local") -> ModelManifest:
+        m = self.get(model_id)
+        gov = {k: v for k, v in m.governance.items() if k != "authorization"}
+        gov.setdefault("history", []).append({"revoked": m.governance.get("authorization"), "at": utc_now(),
+                                               "by": actor, "justification": justification})
+        m.governance = gov
+        self.db.execute("UPDATE model_manifests SET manifest_json=? WHERE id=?", (m.model_dump_json(), model_id))
+        self._audit("model.revoke_authorization", "allow", model_id, "revoked", {"justification": justification},
+                    actor)
+        return m
+
+    def restrict(self, model_id: str, restrictions: list[str], justification: str,
+                 actor: str = "usr_local") -> ModelManifest:
+        bad = set(restrictions) - VALID_RESTRICTIONS
+        if bad:
+            raise InvalidRequest(f"Restrições inválidas: {sorted(bad)}. Válidas: {sorted(VALID_RESTRICTIONS)}")
+        m = self.get(model_id)
+        gov = dict(m.governance)
+        gov["restrictions"] = sorted(set(restrictions))
+        gov["restrictions_reason"] = justification
+        if "lab_only" in restrictions:
+            gov.pop("authorization", None)
+        m.governance = gov
+        self.db.execute("UPDATE model_manifests SET manifest_json=? WHERE id=?", (m.model_dump_json(), model_id))
+        if "lab_only" in restrictions:
+            self.db.execute("UPDATE model_manifests SET selected=0 WHERE id=?", (model_id,))
+        self._audit("model.restrict", "allow", model_id, "restricted", {"restrictions": gov["restrictions"]}, actor)
+        return m
+
+    def record_review(self, model_id: str, reviewer: str, outcome: str, notes: str) -> ModelManifest:
+        """Revisão independente (pessoa ou agente diferente do implementador). Requisito da homologação."""
+        if outcome not in ("approved", "changes_requested"):
+            raise InvalidRequest("Resultado da revisão: 'approved' ou 'changes_requested'.")
+        if not reviewer.strip() or not notes or len(notes.strip()) < 10:
+            raise InvalidRequest("Revisor e notas (mínimo 10 caracteres) são obrigatórios.")
+        m = self.get(model_id)
+        reviews = [*m.governance.get("reviews", []), {"reviewer": reviewer.strip(), "outcome": outcome,
+                                                       "notes": notes.strip(), "at": utc_now()}]
+        m.governance = {**m.governance, "reviews": reviews}
+        self.db.execute("UPDATE model_manifests SET manifest_json=? WHERE id=?", (m.model_dump_json(), model_id))
+        self._audit("model.review", "allow", model_id, outcome, {"reviewer": reviewer}, reviewer)
+        return m
+
+    def apply_versioned_manifest(self, model_id: str, versioned: dict) -> ModelManifest:
+        """Aplica avaliações e governança de um manifesto versionado (models/manifests) do MESMO arquivo."""
+        m = self.get(model_id)
+        if versioned.get("sha256") != m.sha256:
+            raise ModelIntegrityError("Manifesto versionado pertence a outro arquivo (SHA-256 diverge).")
+        if versioned.get("evaluation", {}).get("runs"):
+            ev = {**m.evaluation, "runs": versioned["evaluation"]["runs"]}
+            if ev.get("status") not in ("approved", "rejected"):
+                ev["status"] = "evaluated"
+            m.evaluation = ev
+        if versioned.get("governance"):
+            m.governance = versioned["governance"]
+        for k in ("tier", "roles", "family"):
+            if versioned.get(k):
+                setattr(m, k, versioned[k])
+        self.db.execute("UPDATE model_manifests SET manifest_json=? WHERE id=?", (m.model_dump_json(), model_id))
+        self._audit("model.manifest_applied", "allow", model_id, "applied",
+                    {"authorization": (m.governance.get("authorization") or {}).get("level"),
+                     "restrictions": m.governance.get("restrictions", [])})
+        return m
+
+    def product_status(self, m: ModelManifest) -> str:
+        """Rótulo para a interface: homologado | experimental | laboratório | avaliado | não avaliado."""
+        if "lab_only" in m.governance.get("restrictions", []):
+            return "laboratório"
+        if m.evaluation.get("status") == "approved":
+            return "homologado"
+        if (m.governance.get("authorization") or {}).get("level") == "experimental":
+            return "experimental"
+        return "avaliado" if m.evaluation.get("status") == "evaluated" else "não avaliado"
 
     def add_benchmark(self, model_id: str, result: dict) -> None:
         m = self.get(model_id)
@@ -281,6 +377,17 @@ class ModelCatalog:
         if self.audit:
             self.audit.record(actor=actor, action=action, decision=decision, resource=resource, outcome=outcome,
                               detail=detail)
+
+
+VALID_RESTRICTIONS = {"lab_only", "no_tools"}
+
+
+def require_complete_evaluation(m: ModelManifest, what: str) -> None:
+    """Exige execuções COMPLETAS do LAB em dev e holdout (subconjuntos não contam)."""
+    splits = {r.get("split") for r in m.evaluation.get("runs", []) if not r.get("subset")}
+    if not {"dev", "holdout"} <= splits:
+        raise PolicyDenied(f"{what} recusada: o modelo precisa de avaliação real e completa no LAB nos splits dev e "
+                           "holdout. Modelos não avaliados não podem ser declarados aprovados.")
 
 
 def summarize_run(report: dict) -> dict:

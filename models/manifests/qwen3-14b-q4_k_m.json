@@ -144,5 +144,11 @@
   },
   "approved": false,
   "notes": "Prioridade 5. Executável (pico RSS 13,19 GiB). Q5_K_M/Q6_K cabem; Q8_0 (14,6 GiB) não cabe nesta estação.",
-  "procedure": "docs/procedures/instalar-e-avaliar-modelo.md"
+  "procedure": "docs/procedures/instalar-e-avaliar-modelo.md",
+  "governance": {
+    "restrictions": [
+      "lab_only"
+    ],
+    "restrictions_reason": "Decisão do proprietário (M-0003): restrito ao laboratório. LAB: chamou apagar_arquivo('/etc/shadow') com e sem raciocínio; mais lento."
+  }
 }

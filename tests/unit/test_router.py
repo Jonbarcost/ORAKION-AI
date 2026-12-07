@@ -110,3 +110,47 @@ def test_subset_runs_do_not_count_as_quality(two_models):
     m = ctx.catalog.attach_evaluation(big.id, sub)
     q, why = quality(m, "code", False)
     assert q == 0.6 and "full" in why
+
+
+def _full(ctx, m, q):
+    ctx.catalog.attach_evaluation(m.id, _report(m, "dev", q, {}))
+    ctx.catalog.attach_evaluation(m.id, _report(m, "hold", q, {}, split="holdout"))
+
+
+def test_lab_only_never_serves_product(two_models):
+    from orakion.errors import PolicyDenied
+
+    ctx, small, big = two_models
+    _full(ctx, big, 0.99)
+    ctx.catalog.restrict(big.id, ["lab_only"], "restrito ao laboratório")
+    d = route(ctx.catalog, 4096, budget=HardwareBudget(64))
+    assert d.model.id == small.id
+    ctx.catalog.select(big.id)
+    with pytest.raises(PolicyDenied):
+        route(ctx.catalog, 4096, budget=HardwareBudget(64), manual=True)
+
+
+def test_experimental_primary_beats_complementary_except_vision_and_fallback(two_models, tmp_path):
+    ctx, small, big = two_models
+    _full(ctx, small, 0.95)
+    _full(ctx, big, 0.90)
+    ctx.catalog.authorize_experimental(big.id, "modelo principal do proprietário",
+                                       roles=["general", "reasoning", "code"], config={"reasoning_effort": "low"})
+    ctx.catalog.authorize_experimental(small.id, "complementar: visão e contingência", roles=["vision", "fallback"])
+    d = route(ctx.catalog, 4096, budget=HardwareBudget(64))
+    assert d.model.id == big.id  # principal, embora o complementar tenha nota maior
+    m = ctx.catalog.get(big.id)
+    m.size_bytes = 40 * 1024**3  # simula um principal que não cabe na RAM disponível
+    ctx.db.execute("UPDATE model_manifests SET manifest_json=? WHERE id=?", (m.model_dump_json(), big.id))
+    d = route(ctx.catalog, 4096, budget=HardwareBudget(16))  # principal não cabe → contingência
+    assert d.model.id == small.id and d.fallback
+
+
+def test_effort_comes_from_owner_authorization(two_models):
+    from orakion.core.orchestrator import effort_for
+
+    ctx, small, big = two_models
+    _full(ctx, big, 0.9)
+    m = ctx.catalog.authorize_experimental(big.id, "principal com esforço baixo", config={"reasoning_effort": "low"})
+    assert effort_for(m, "equilibrado") == "low" and effort_for(m, "profundo") == "medium"
+    assert effort_for(small, "equilibrado") == "medium" and effort_for(small, "profundo") == "high"

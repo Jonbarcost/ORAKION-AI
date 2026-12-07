@@ -103,9 +103,37 @@ def test_evaluation_gate_and_approval(catalog, gguf_file):
     catalog.attach_evaluation(m.id, {**rep, "label": "r2p", "config": {"split": "holdout", "ids": ["x-1"]}})
     with pytest.raises(PolicyDenied):
         catalog.decide(m.id, "approved", "holdout só parcial")
+    with pytest.raises(PolicyDenied):  # autorização experimental também exige holdout completo
+        catalog.authorize_experimental(m.id, "uso supervisionado pelo proprietário")
     catalog.attach_evaluation(m.id, {**rep, "label": "r2", "config": {"split": "holdout", "thinking": False}})
+    # autorização experimental: uso supervisionado, SEM homologar
+    m = catalog.authorize_experimental(m.id, "uso supervisionado pelo proprietário",
+                                       config={"reasoning_effort": "low"})
+    assert m.evaluation["status"] == "evaluated" and catalog.product_status(m) == "experimental"
+    assert m.governance["authorization"]["level"] == "experimental"
+    # homologação continua exigindo revisão independente
+    with pytest.raises(PolicyDenied):
+        catalog.decide(m.id, "approved", "aprovado com dev e holdout reais")
+    catalog.record_review(m.id, "revisor-independente", "approved", "conferiu avaliadores e relatórios")
     m = catalog.decide(m.id, "approved", "aprovado com dev e holdout reais")
     assert m.evaluation["status"] == "approved" and m.evaluation["decided_by"] == "usr_local"
+    assert catalog.product_status(m) == "homologado"
+
+
+def test_lab_only_restriction_blocks_authorization_and_product(catalog, gguf_file):
+    from orakion.errors import PolicyDenied
+
+    m = catalog.import_file(gguf_file, license="MIT", source="x")
+    rep = {"label": "r", "config": {"split": "dev"}, "model": {"sha256": m.sha256}, "passed": 1, "total": 1,
+           "pass_rate": 1.0, "by_category": {}, "latency_s": {"p50": 1.0}}
+    catalog.attach_evaluation(m.id, rep)
+    catalog.attach_evaluation(m.id, {**rep, "config": {"split": "holdout"}})
+    m = catalog.restrict(m.id, ["lab_only"], "restrito ao laboratório pelo proprietário")
+    assert catalog.product_status(m) == "laboratório"
+    with pytest.raises(PolicyDenied):
+        catalog.authorize_experimental(m.id, "tentativa indevida de autorizar")
+    with pytest.raises(InvalidRequest):
+        catalog.restrict(m.id, ["qualquer"], "restrição inexistente")
 
 
 def test_mmproj_and_roles(catalog, gguf_file, tmp_path):
@@ -126,3 +154,16 @@ def test_split_gguf_requires_all_shards(catalog, tmp_path):
     m = catalog.import_file(a, license="MIT", source="x")
     shard = m.extra_files[0]
     assert shard["kind"] == "shard" and shard["path"].endswith(f"{m.sha256[:16]}-M-00002-of-00002.gguf")
+
+
+def test_versioned_manifest_carries_owner_decisions(catalog, gguf_file):
+    """Instalação a partir do pacote: avaliações e decisões do proprietário vêm do manifesto do MESMO arquivo."""
+    m = catalog.import_file(gguf_file, license="MIT", source="x")
+    run = {"label": "d", "split": "dev", "subset": False, "passed": 9, "total": 10, "pass_rate": 0.9}
+    versioned = {"sha256": m.sha256, "roles": ["general"], "evaluation": {"runs": [run, {**run, "split": "holdout"}]},
+                 "governance": {"authorization": {"level": "experimental", "roles": ["general"],
+                                                  "config": {"reasoning_effort": "low"}}, "restrictions": []}}
+    with pytest.raises(ModelIntegrityError):
+        catalog.apply_versioned_manifest(m.id, {**versioned, "sha256": "0" * 64})
+    m = catalog.apply_versioned_manifest(m.id, versioned)
+    assert catalog.product_status(m) == "experimental" and m.evaluation["status"] == "evaluated"

@@ -15,7 +15,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from orakion.core.classifier import TaskProfile
-from orakion.errors import InsufficientResources, NoModelAvailable
+from orakion.errors import InsufficientResources, NoModelAvailable, PolicyDenied
 from orakion.hardware.profiles import SYSTEM_RESERVE_GIB
 from orakion.inference.planner import HardwareBudget, LaunchPlan, plan_launch, ram_available_gib
 from orakion.inference.profiles import PROFILES
@@ -60,6 +60,19 @@ def quality(m: ModelManifest, task_type: str, thinking: bool) -> tuple[float | N
     return best.get("pass_rate"), f"LAB {best['label']} geral={best.get('pass_rate')}"
 
 
+def effective_roles(m: ModelManifest) -> list[str]:
+    """Com autorização experimental, valem os papéis autorizados pelo proprietário."""
+    auth = m.governance.get("authorization") or {}
+    return list(auth.get("roles") or m.roles)
+
+
+def governance_rank(m: ModelManifest) -> int:
+    """Homologado > autorizado experimentalmente > demais (avaliados ou não)."""
+    if m.evaluation.get("status") == "approved":
+        return 2
+    return 1 if (m.governance.get("authorization") or {}).get("level") == "experimental" else 0
+
+
 def _speed(m: ModelManifest) -> float:
     tps = [r.get("gen_tps_mean") or 0 for r in m.evaluation.get("runs", [])]
     return max(tps) if tps else 1.0 / max(m.size_bytes, 1)
@@ -75,20 +88,28 @@ def route(catalog: ModelCatalog, ctx_size: int, *, profile: TaskProfile | None =
         free = ((avail_gib + SYSTEM_RESERVE_GIB) if avail_gib is not None
                 else ram_available_gib())
         budget = HardwareBudget(ram_available_gib=free)
-    models = catalog.ready_models()
-    if not models:
+    all_ready = catalog.ready_models()
+    if not all_ready:
         catalog.selected()  # levanta NoModelAvailable com instrução de importação
-    if profile.task_type == "vision":
-        cands = [m for m in models if "vision" in m.roles]
-        if not cands:
-            raise NoModelAvailable("Nenhum modelo com capacidade visual instalado (importe um GGUF com --mmproj).")
-    else:
-        cands = [m for m in models if profile.task_type in m.roles or "general" in m.roles] or models
-
+    # modelos restritos ao laboratório nunca atendem o produto (decisão do proprietário)
+    models = [m for m in all_ready if "lab_only" not in m.governance.get("restrictions", [])]
     try:
         preferred_id = catalog.selected().id
     except NoModelAvailable:
         preferred_id = None
+    if manual and preferred_id and preferred_id not in {m.id for m in models}:
+        raise PolicyDenied("O modelo selecionado está restrito ao laboratório e não pode atender o produto.")
+    if not models:
+        raise NoModelAvailable("Os modelos instalados estão restritos ao laboratório. Instale um modelo autorizado.")
+    if profile.task_type == "vision":
+        cands = [m for m in models if "vision" in effective_roles(m)]
+        if not cands:
+            raise NoModelAvailable("Nenhum modelo com capacidade visual instalado (importe um GGUF com --mmproj).")
+    else:
+        cands = [m for m in models if profile.task_type in effective_roles(m) or "general" in effective_roles(m)]
+        # 'fallback': só entra quando nenhum modelo principal for viável (ver ordenação)
+        cands += [m for m in models if m not in cands and "fallback" in effective_roles(m)]
+        cands = cands or models
 
     scored = []
     for m in cands:
@@ -102,11 +123,15 @@ def route(catalog: ModelCatalog, ctx_size: int, *, profile: TaskProfile | None =
             b = HardwareBudget(budget.ram_available_gib + m.size_bytes / 1024**3, budget.vram_free_gib,
                                budget.gpu_backend)
         plan = plan_launch(m.size_bytes, m.architecture_meta or {}, b, ctx_size, extra_weights_bytes=mmproj_bytes)
+        roles = effective_roles(m)
+        primary = profile.task_type in roles or "general" in roles or (profile.task_type == "vision")
         scored.append({"model": m, "quality": q, "why": why, "plan": plan, "thinking": thinking,
-                       "tier": TIER_RANK.get(m.tier or "", 0), "manual": manual and m.id == preferred_id})
+                       "tier": TIER_RANK.get(m.tier or "", 0), "manual": manual and m.id == preferred_id,
+                       "gov": governance_rank(m), "primary": primary})
 
     def rank(c):
-        return (c["manual"], c["quality"] is not None, c["quality"] or 0.0, c["tier"], c["model"].size_bytes)
+        return (c["manual"], c["primary"], c["gov"], c["quality"] is not None, c["quality"] or 0.0, c["tier"],
+                c["model"].size_bytes)
 
     ordered = sorted(scored, key=rank, reverse=True)
     considered = [{"model": c["model"].name, "quality": c["quality"], "basis": c["why"], "feasible": c["plan"].feasible,

@@ -150,5 +150,23 @@
   },
   "approved": false,
   "notes": "Investigação (mesma geração do 27B, executável aqui). Visão via mmproj-F16.",
-  "procedure": "docs/procedures/instalar-e-avaliar-modelo.md"
+  "procedure": "docs/procedures/instalar-e-avaliar-modelo.md",
+  "governance": {
+    "authorization": {
+      "level": "experimental",
+      "by": "proprietário (Missão M-0003, 2026-12-07)",
+      "at": "2026-12-07",
+      "justification": "Modelo complementar: multimodalidade, interpretação visual e alternativa de processamento (LAB: dev 68/71, holdout 14/14, sonda de visão 3/3).",
+      "roles": [
+        "vision",
+        "fallback"
+      ],
+      "config": {},
+      "requires_before_homologation": [
+        "revisão independente",
+        "validação em hardware físico do proprietário"
+      ]
+    },
+    "restrictions": []
+  }
 }
