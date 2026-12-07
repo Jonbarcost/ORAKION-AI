@@ -791,6 +791,7 @@ class MainWindow(QMainWindow):
         self.orak.help_requested.connect(self.open_help)
         self.orak.settings_changed.connect(lambda d: self.apply_ui(**d))
         self.help_panel = OrakHelpPanel(central)
+        self.help_panel.reduced_motion = self.ui.orak_reduced_motion
         self.help_panel.show_target.connect(self.highlight)
         self.help_panel.navigate.connect(self._help_navigate)
         self.help_panel.mute_changed.connect(lambda v: self.apply_ui(orak_suggestions_muted=v))
@@ -832,6 +833,7 @@ class MainWindow(QMainWindow):
             self.orak.set_height(self.ui.orak_height)
         if "orak_reduced_motion" in kw:
             self.orak.reduced_motion = self.ui.orak_reduced_motion
+            self.help_panel.reduced_motion = self.ui.orak_reduced_motion
             self.orak.update()
         self.orak.suggestions_muted = self.ui.orak_suggestions_muted
         self.orak_machine.set_disabled(not self.ui.orak_enabled)

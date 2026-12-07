@@ -131,6 +131,13 @@ class OrakStateMachine:
             self._detail = ev.get("text") or "Preparando"
         elif t == "context":
             self._detail = "Consultando memória e documentos locais"
+        elif t == "memory":
+            self._detail = {"saved": "Memória registrada", "known": "Isso já estava na memória",
+                            "corrected": "Memória corrigida", "pending": "Contradição: memória pendente de revisão",
+                            "refused": "Memorização recusada (segredo)"}.get(ev.get("action"), "Memória")
+        elif t == "notice" and ev.get("kind") in ("summarized", "incomplete"):
+            self._detail = ("Raciocínio longo demais: respondendo de forma resumida" if ev["kind"] == "summarized"
+                            else "Resposta incompleta (limite atingido)")
         elif t in ("reasoning", "delta"):
             self._task_state = OrakState.PROCESSING
             self._detail = "Gerando resposta" if t == "delta" else "Raciocinando antes de responder"
@@ -141,7 +148,11 @@ class OrakStateMachine:
         elif t == "done":
             status = ev.get("status")
             self._task, self._task_state = None, None
-            if status == "succeeded":
+            incomplete = (ev.get("metrics") or {}).get("incomplete")
+            if status == "succeeded" and incomplete:
+                self._transient = (OrakState.WARNING, self.clock() + WARNING_HOLD_S,
+                                   "Resposta incompleta: limite de tempo ou de tokens atingido")
+            elif status == "succeeded":
                 if not (self._transient and self._transient[0] == OrakState.WARNING):
                     self._transient = (OrakState.SUCCESS, self.clock() + SUCCESS_HOLD_S, "Resposta concluída")
             elif status == "cancelled":

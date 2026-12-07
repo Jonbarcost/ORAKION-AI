@@ -232,3 +232,13 @@ def test_official_logo_vectorization_fidelity_record():
     assert rep["anel"]["desvio_borda_px"][0] < 1 and rep["anel"]["desvio_borda_px"][1] < 1  # círculos reais
     svg = (root / "src/orakion/command/assets/brand/orakion_simbolo.svg").read_text(encoding="utf-8")
     assert rep["cores"]["marfim"] in svg and rep["cores"]["vermelho"] in svg
+
+
+def test_memory_notice_and_incomplete_reactions():
+    sm = OrakStateMachine(Clock())
+    run(sm, {"type": "task", "task_id": "t"}, {"type": "memory", "task_id": "t", "action": "corrected"})
+    assert sm.snapshot().detail == "Memória corrigida"
+    run(sm, {"type": "notice", "task_id": "t", "kind": "summarized", "text": "x"})
+    assert "resumida" in sm.snapshot().detail
+    st = run(sm, {"type": "done", "task_id": "t", "status": "succeeded", "metrics": {"incomplete": True}})
+    assert st == OrakState.WARNING and "incompleta" in sm.snapshot().detail

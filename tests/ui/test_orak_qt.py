@@ -420,3 +420,32 @@ def test_official_logo_is_used_in_sidebar_welcome_and_icon(qapp, win):
     img = pm.toImage()
     assert img.width() == 128 and img.pixelColor(42, 86).alpha() == 0  # interior vazado do anel
     assert img.pixelColor(64, 64).red() > 200  # ponto vermelho (deslocado para cima e à direita)
+
+
+def test_long_task_makes_orak_discreet_and_stops_animation(qapp, win, monkeypatch):
+    import orakion.command.orak.widget as w
+
+    o = win.orak
+    monkeypatch.setattr(w, "LONG_TASK_S", 0.2)
+    win.orak_machine.on_core_event({"type": "task", "task_id": "long"})
+    win.orak_machine.on_core_event({"type": "delta", "task_id": "long", "text": "a"})
+    assert o.state == OrakState.PROCESSING and not o.long_task
+    pump(qapp, 400)
+    o._kick()  # noqa: SLF001 - recalcula a taxa de quadros após o limite
+    assert o.long_task and o._wanted_fps() in (0, 60)  # noqa: SLF001 - parado (60 só se o olhar ainda acomoda)
+    win.orak_machine.on_core_event({"type": "done", "task_id": "long", "status": "succeeded"})
+    assert not o.long_task
+
+
+def test_dialog_closes_immediately_with_exit_ghost_and_adapts_position(qapp, win):
+    win.open_help()
+    pump(qapp, 250)
+    hp = win.help_panel
+    assert hp.isVisible() and hp.btn_show.objectName() == "orakPrimary"
+    assert hp.geometry().bottom() <= hp.parentWidget().height()  # dentro da janela
+    assert not hp.list.isVisible()  # conteúdo progressivo: lista só sob demanda
+    hp.more.click()
+    assert hp.list.isVisible() and hp.mute.isVisible()
+    hp.close_panel()
+    assert not hp.isVisible()  # estado lógico fechado na hora; só a imagem desvanece
+    pump(qapp, 200)

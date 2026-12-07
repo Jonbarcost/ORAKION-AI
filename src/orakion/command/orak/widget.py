@@ -34,6 +34,7 @@ CORE = QColor("#FFB08A")
 HOT = QColor("#FFE6D2")
 
 FPS_ACTIVE, FPS_IDLE, FPS_BUSY = 60, 30, 30  # faixa 30–60 do COMANDO_CLAUDE.md; 0 quando parado
+LONG_TASK_S = 20.0  # tarefa longa: animação para e o brilho fica estático e discreto (CPU fica para o modelo)
 
 
 def _asset(name: str) -> QPixmap:
@@ -150,6 +151,7 @@ class OrakWidget(QWidget):
         self._clock.start()
         self._last_ms = self._clock.elapsed()
         self._state_since = 0.0
+        self._busy_since = 0.0
         self._next_blink = 4.0
         self._timer = QTimer(self)
         self._timer.timeout.connect(self._tick)
@@ -203,13 +205,27 @@ class OrakWidget(QWidget):
 
     # ------------------------------------------------------------------ estado
     def _on_state(self, snap: Snapshot) -> None:
+        busy = (OrakState.PROCESSING, OrakState.OBSERVING)
         if snap.state != self._snap.state:
             self._state_since = self._now()
+        if snap.state in busy and self._snap.state not in busy:
+            self._busy_since = self._now()
+            QTimer.singleShot(int(LONG_TASK_S * 1000) + 50, self._long_check)
         self.pose.set_goal(snap.state == OrakState.GUIDING and not self.collapsed)
         self._snap = snap
         self._update_a11y()
         self._kick()
         self.update()
+
+    def _long_check(self) -> None:
+        self._kick()
+        self.update()
+
+    @property
+    def long_task(self) -> bool:
+        """Tarefa em curso há mais de LONG_TASK_S: o ORAK fica discreto (sem animação contínua)."""
+        return (self._snap.state in (OrakState.PROCESSING, OrakState.OBSERVING)
+                and self._now() - self._busy_since >= LONG_TASK_S)
 
     @property
     def state(self) -> OrakState:
@@ -292,6 +308,8 @@ class OrakWidget(QWidget):
         if moving:
             return FPS_ACTIVE
         if self._snap.state in (OrakState.PROCESSING, OrakState.OBSERVING):
+            if self.long_task:
+                return 0  # tarefa longa: quadro estático e discreto
             return FPS_BUSY  # sem acelerar durante inferência (CPU fica para o modelo)
         return FPS_IDLE
 
@@ -470,8 +488,12 @@ class OrakWidget(QWidget):
     def _paint_effects(self, p: QPainter, s: float, t: float, motion: bool) -> None:
         st = self._snap.state
         age = t - self._state_since
+        long_task = self.long_task
+        motion = motion and not long_task
         if st in (OrakState.PROCESSING, OrakState.GUIDING, OrakState.SUCCESS) and not self.collapsed:
             pulse = 0.5 + 0.5 * math.sin(t * 3.0) if (motion and st == OrakState.PROCESSING) else 0.6
+            if long_task:
+                pulse = 0.1  # brilho baixo e fixo
             g = QRadialGradient(EMBLEM * s, 16 * s)
             c = QColor(ACCENT)
             c.setAlpha(int(70 + 80 * pulse))
