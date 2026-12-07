@@ -80,8 +80,8 @@ def child(a, flag: Path) -> None:
     def type_(text: str):
         glide(chat.input)
         QTest.mouseClick(chat.input, Qt.MouseButton.LeftButton)
-        for ch in text:
-            QTest.keyClicks(chat.input, ch)
+        for ch in text:  # QTest.keyClicks não aceita acentos: insere caractere a caractere, no ritmo de digitação
+            chat.input.insertPlainText(ch)
             pump(28)
 
     def ask(text: str):

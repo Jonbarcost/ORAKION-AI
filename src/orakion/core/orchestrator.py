@@ -147,6 +147,13 @@ class ChatService:
             self._active[tid] = cancel
         yield {"type": "task", "task_id": tid, "session_id": session_id, "correlation_id": corr, "mode": m.key}
 
+        # Pedido SÓ de memorização ("lembre que…", sem pergunta): a resposta é a confirmação do próprio registro,
+        # sem modelo — evita que um modelo pequeno invente uma resposta fora do assunto e responde na hora.
+        intent = detect_teach(text) if (use_memory and self.memory) else None
+        if intent and "?" not in text and "\n" not in text:
+            yield from self._teach_only(intent, tid, corr, user_id, session_id)
+            return
+
         parts: list[str] = []
         model = None
         state = "pending"
@@ -360,6 +367,25 @@ class ChatService:
                 self.audit.record(actor="core", action="task.failed", resource=tid, outcome="ORK_INTERNAL",
                                   correlation_id=corr, detail={"error": type(e).__name__})
             raise
+        finally:
+            with self._active_lock:
+                self._active.pop(tid, None)
+
+    def _teach_only(self, intent, tid, corr, user_id, session_id):
+        try:
+            self.tasks.transition(tid, "running", "memorização explícita")
+            note = yield from self._teach(user_id, intent)
+            content = note + ("" if note.startswith("O pedido") else "\n\nVocê pode revisar ou apagar na página "
+                                                                     "Memória.")
+            yield {"type": "delta", "text": content}
+            metrics = {"answer_mode": "memoria", "model": None}
+            mid = self.sessions.add_message(session_id, "assistant", content, "complete", task_id=tid,
+                                            metrics=metrics)
+            self.sessions.touch(session_id)
+            self.tasks.transition(tid, "succeeded", f"memorização registrada {mid}")
+            self.audit.record(actor="core", action="task.completed", resource=tid, outcome="succeeded",
+                              correlation_id=corr, detail={"message_id": mid, "teach_only": True})
+            yield {"type": "done", "status": "succeeded", "task_id": tid, "message_id": mid, "metrics": metrics}
         finally:
             with self._active_lock:
                 self._active.pop(tid, None)

@@ -100,6 +100,12 @@ def test_chat_explicit_teach_and_correction(ctx_factory):
     evs = list(ctx.chat.chat("Lembre que o gerador do prédio B é testado às sextas."))
     mem = next(e for e in evs if e["type"] == "memory")
     assert mem["action"] == "saved"
+    # pedido só de memorização: confirmação determinística, sem chamar o modelo
+    assert not eng.calls
+    reply = "".join(e["text"] for e in evs if e["type"] == "delta")
+    assert reply.startswith("Memorizado (novo)") and evs[-1]["status"] == "succeeded"
+    # memorização + pergunta: o modelo responde e recebe o registro no contexto
+    list(ctx.chat.chat("Lembre que o elevador é revisado em março. Quando é a revisão?"))
     assert "Memorizado (novo)" in eng.calls[-1][0][0].content
     evs = list(ctx.chat.chat("Correção: o gerador do prédio B é testado às quintas."))
     mem = next(e for e in evs if e["type"] == "memory")

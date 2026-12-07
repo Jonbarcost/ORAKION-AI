@@ -119,8 +119,13 @@ class AppContext:
     pool: ModelPool | None = None
     memory: MemoryStore | None = None
     knowledge: KnowledgeStore | None = None
+    closed: bool = False
 
     def close(self) -> None:
+        """Encerra motor, embedding e banco. Idempotente: a janela e quem criou o contexto podem fechar ambos."""
+        if self.closed:
+            return
+        self.closed = True
         try:
             self.engine.unload()
             emb = self.knowledge.embedder() if self.knowledge else None

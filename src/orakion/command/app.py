@@ -30,6 +30,7 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPlainTextEdit,
     QPushButton,
+    QSizePolicy,
     QSlider,
     QStackedWidget,
     QTableWidget,
@@ -68,6 +69,11 @@ QTextBrowser, QPlainTextEdit, QLineEdit, QTableWidget, QListWidget {{
 QTextBrowser#chatView {{ background: transparent; border: none; padding: 0 8px; }}
 QFrame#composer {{ background: {theme.PANEL_2}; border: 1px solid #253656; border-radius: 16px; }}
 QFrame#composer QLabel, QFrame#composer QWidget#composer_bar {{ background: transparent; }}
+QScrollBar:vertical {{ background: transparent; width: 8px; margin: 2px; border: none; }}
+QScrollBar::handle:vertical {{ background: #2A3A5C; border-radius: 4px; min-height: 30px; }}
+QScrollBar::handle:vertical:hover {{ background: #3A4E74; }}
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height: 0px; }}
+QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {{ background: transparent; }}
 QPlainTextEdit#input {{ border: none; background: transparent; padding: 4px 2px; font-size: 14px; }}
 QFrame#composer QComboBox {{ background: transparent; border: 1px solid transparent; border-radius: 12px;
     padding: 3px 8px; color: {MUTED}; font-size: 12px; }}
@@ -303,6 +309,9 @@ class ChatPage(QWidget):
         self.meta = QLabel("")
         self.meta.setObjectName("meta")
         self.meta.setStyleSheet(f"color: {MUTED}; font-size: 12px;")
+        # texto variável (modelo, tokens, velocidade) nunca alarga a janela: ocupa o espaço que sobrar
+        self.meta.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self.meta.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         self.chips = QLabel("")
         self.chips.setObjectName("muted")
         self.chips.setStyleSheet(f"color: {MUTED}; font-size: 12px;")
