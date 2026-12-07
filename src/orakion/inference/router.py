@@ -48,7 +48,8 @@ def available_gib(loaded_bytes: int = 0) -> float:
 
 
 def quality(m: ModelManifest, task_type: str, thinking: bool) -> tuple[float | None, str]:
-    runs = [r for r in m.evaluation.get("runs", []) if r.get("split") == "dev"]
+    # só execuções completas do dev: um subconjunto (ex.: só as falhas) não mede a qualidade geral
+    runs = [r for r in m.evaluation.get("runs", []) if r.get("split") == "dev" and not r.get("subset")]
     if not runs:
         return None, "não avaliado"
     same = [r for r in runs if bool(r.get("thinking")) == thinking] or runs

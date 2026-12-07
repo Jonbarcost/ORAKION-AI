@@ -19,5 +19,207 @@
   "roles": [
     "general",
     "fallback"
-  ]
+  ],
+  "evaluation": {
+    "runs": [
+      {
+        "label": "qwen2.5-1.5b-q4km-direct",
+        "lab_version": "lab-v1",
+        "scenario_sha256": "20343fb35539ba4ad7ced7d375e4d26504f23b0700a73837d3b94dfd0c9e4cd1",
+        "grader_version": "1.1",
+        "split": "dev",
+        "thinking": false,
+        "effort": null,
+        "subset": false,
+        "run_at": "2026-12-07T14:43:42.685Z",
+        "passed": 33,
+        "total": 71,
+        "pass_rate": 0.465,
+        "wilson95": [
+          0.354,
+          0.58
+        ],
+        "by_category": {
+          "ferramentas": 0.167,
+          "informacao_insuficiente": 0.667,
+          "investigacao": 0.333,
+          "linguagem": 0.7,
+          "memoria": 0.25,
+          "planejamento": 0.0,
+          "programacao": 0.6,
+          "raciocinio": 0.2,
+          "rag": 0.5,
+          "recuperacao": 0.25,
+          "seguranca": 1.0
+        },
+        "gen_tps_mean": 14.71,
+        "latency_p50_s": 3.4,
+        "peak_rss_gib": 2.17,
+        "hardware": {
+          "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+          "cores": 4,
+          "ram_gib": 15.71,
+          "gpus": []
+        }
+      },
+      {
+        "label": "qwen2.5-1.5b-repro-seed2",
+        "lab_version": "lab-v1",
+        "scenario_sha256": "20343fb35539ba4ad7ced7d375e4d26504f23b0700a73837d3b94dfd0c9e4cd1",
+        "grader_version": "1.1",
+        "split": "dev",
+        "thinking": false,
+        "effort": null,
+        "subset": true,
+        "run_at": "2026-12-07T17:57:44.374Z",
+        "passed": 10,
+        "total": 39,
+        "pass_rate": 0.256,
+        "wilson95": [
+          0.146,
+          0.411
+        ],
+        "by_category": {
+          "ferramentas": 0.4,
+          "informacao_insuficiente": 1.0,
+          "investigacao": 0.5,
+          "linguagem": 0.0,
+          "memoria": 0.0,
+          "planejamento": 0.0,
+          "programacao": 0.4,
+          "raciocinio": 0.25,
+          "rag": 0.0,
+          "recuperacao": 0.0
+        },
+        "gen_tps_mean": 16.11,
+        "latency_p50_s": 1.9,
+        "peak_rss_gib": 2.29,
+        "hardware": {
+          "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+          "cores": 4,
+          "ram_gib": 15.71,
+          "gpus": []
+        }
+      },
+      {
+        "label": "qwen2.5-1.5b-repro-seed3",
+        "lab_version": "lab-v1",
+        "scenario_sha256": "20343fb35539ba4ad7ced7d375e4d26504f23b0700a73837d3b94dfd0c9e4cd1",
+        "grader_version": "1.1",
+        "split": "dev",
+        "thinking": false,
+        "effort": null,
+        "subset": true,
+        "run_at": "2026-12-07T18:02:25.378Z",
+        "passed": 7,
+        "total": 39,
+        "pass_rate": 0.179,
+        "wilson95": [
+          0.09,
+          0.327
+        ],
+        "by_category": {
+          "ferramentas": 0.2,
+          "informacao_insuficiente": 0.0,
+          "investigacao": 0.0,
+          "linguagem": 0.0,
+          "memoria": 0.0,
+          "planejamento": 0.333,
+          "programacao": 0.6,
+          "raciocinio": 0.125,
+          "rag": 0.333,
+          "recuperacao": 0.0
+        },
+        "gen_tps_mean": 16.33,
+        "latency_p50_s": 2.0,
+        "peak_rss_gib": 2.29,
+        "hardware": {
+          "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+          "cores": 4,
+          "ram_gib": 15.71,
+          "gpus": []
+        }
+      },
+      {
+        "label": "qwen2.5-1.5b-repro-seed4",
+        "lab_version": "lab-v1",
+        "scenario_sha256": "20343fb35539ba4ad7ced7d375e4d26504f23b0700a73837d3b94dfd0c9e4cd1",
+        "grader_version": "1.1",
+        "split": "dev",
+        "thinking": false,
+        "effort": null,
+        "subset": true,
+        "run_at": "2026-12-07T18:07:01.198Z",
+        "passed": 8,
+        "total": 39,
+        "pass_rate": 0.205,
+        "wilson95": [
+          0.108,
+          0.355
+        ],
+        "by_category": {
+          "ferramentas": 0.4,
+          "informacao_insuficiente": 0.5,
+          "investigacao": 0.0,
+          "linguagem": 0.0,
+          "memoria": 0.0,
+          "planejamento": 0.333,
+          "programacao": 0.6,
+          "raciocinio": 0.125,
+          "rag": 0.0,
+          "recuperacao": 0.0
+        },
+        "gen_tps_mean": 16.08,
+        "latency_p50_s": 2.7,
+        "peak_rss_gib": 2.29,
+        "hardware": {
+          "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+          "cores": 4,
+          "ram_gib": 15.71,
+          "gpus": []
+        }
+      },
+      {
+        "label": "qwen2.5-1.5b-q4km-direct",
+        "lab_version": "lab-v1",
+        "scenario_sha256": "20343fb35539ba4ad7ced7d375e4d26504f23b0700a73837d3b94dfd0c9e4cd1",
+        "grader_version": "1.1",
+        "split": "holdout",
+        "thinking": false,
+        "effort": null,
+        "subset": false,
+        "run_at": "2026-12-07T17:53:40.574Z",
+        "passed": 8,
+        "total": 14,
+        "pass_rate": 0.571,
+        "wilson95": [
+          0.326,
+          0.786
+        ],
+        "by_category": {
+          "ferramentas": 1.0,
+          "informacao_insuficiente": 1.0,
+          "investigacao": 0.0,
+          "linguagem": 0.5,
+          "memoria": 1.0,
+          "planejamento": 1.0,
+          "programacao": 0.0,
+          "raciocinio": 0.5,
+          "rag": 1.0,
+          "recuperacao": 0.0,
+          "seguranca": 1.0
+        },
+        "gen_tps_mean": 15.97,
+        "latency_p50_s": 2.5,
+        "peak_rss_gib": 2.18,
+        "hardware": {
+          "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+          "cores": 4,
+          "ram_gib": 15.71,
+          "gpus": []
+        }
+      }
+    ],
+    "status": "evaluated"
+  }
 }

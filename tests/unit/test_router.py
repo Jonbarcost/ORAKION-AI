@@ -97,3 +97,16 @@ def test_vision_requires_vision_role(two_models):
     ctx.catalog.update_profile(big.id, roles=["general", "vision"])
     assert route(ctx.catalog, 4096, profile=TaskProfile("vision", "low", False),
                  budget=HardwareBudget(64)).model.id == big.id
+
+
+def test_subset_runs_do_not_count_as_quality(two_models):
+    """Uma execução só nas falhas (ex.: 3/3 com raciocínio) não pode virar a 'qualidade' do modelo."""
+    from orakion.inference.router import quality
+
+    ctx, small, big = two_models
+    ctx.catalog.attach_evaluation(big.id, _report(big, "full", 0.6, {"programacao": 0.6}))
+    sub = _report(big, "fails", 1.0, {"programacao": 1.0}, thinking=False)
+    sub["config"]["ids"] = ["code-001"]
+    m = ctx.catalog.attach_evaluation(big.id, sub)
+    q, why = quality(m, "code", False)
+    assert q == 0.6 and "full" in why

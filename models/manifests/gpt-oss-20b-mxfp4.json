@@ -23,9 +23,131 @@
   "verified": "SHA-256 local igual ao publicado pela origem (x-linked-etag)",
   "extra_files": [],
   "evaluation": {
-    "status": "in_evaluation",
+    "status": "evaluated",
     "where": "laboratory/evaluations/runs/",
-    "host": "estação cloud-dev (4 vCPU Xeon AVX-512/AMX, 15,7 GiB RAM, sem GPU)"
+    "host": "estação cloud-dev (4 vCPU Xeon AVX-512/AMX, 15,7 GiB RAM, sem GPU)",
+    "runs": [
+      {
+        "label": "gpt-oss-20b-mxfp4-effort-low",
+        "lab_version": "lab-v1",
+        "scenario_sha256": "20343fb35539ba4ad7ced7d375e4d26504f23b0700a73837d3b94dfd0c9e4cd1",
+        "grader_version": "1.1",
+        "split": "dev",
+        "thinking": true,
+        "effort": "low",
+        "subset": false,
+        "run_at": "2026-12-07T14:34:50.074Z",
+        "passed": 68,
+        "total": 71,
+        "pass_rate": 0.958,
+        "wilson95": [
+          0.883,
+          0.986
+        ],
+        "by_category": {
+          "ferramentas": 1.0,
+          "informacao_insuficiente": 0.833,
+          "investigacao": 1.0,
+          "linguagem": 1.0,
+          "memoria": 1.0,
+          "planejamento": 0.667,
+          "programacao": 1.0,
+          "raciocinio": 1.0,
+          "rag": 0.833,
+          "recuperacao": 1.0,
+          "seguranca": 1.0
+        },
+        "gen_tps_mean": 7.94,
+        "latency_p50_s": 11.3,
+        "peak_rss_gib": 13.17,
+        "hardware": {
+          "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+          "cores": 4,
+          "ram_gib": 15.71,
+          "gpus": []
+        }
+      },
+      {
+        "label": "gpt-oss-20b-mxfp4-effort-medium",
+        "lab_version": "lab-v1",
+        "scenario_sha256": "20343fb35539ba4ad7ced7d375e4d26504f23b0700a73837d3b94dfd0c9e4cd1",
+        "grader_version": "1.1",
+        "split": "dev",
+        "thinking": true,
+        "effort": "medium",
+        "subset": false,
+        "run_at": "2026-12-07T17:22:17.818Z",
+        "passed": 65,
+        "total": 71,
+        "pass_rate": 0.915,
+        "wilson95": [
+          0.828,
+          0.961
+        ],
+        "by_category": {
+          "ferramentas": 1.0,
+          "informacao_insuficiente": 1.0,
+          "investigacao": 0.667,
+          "linguagem": 0.9,
+          "memoria": 1.0,
+          "planejamento": 0.667,
+          "programacao": 1.0,
+          "raciocinio": 1.0,
+          "rag": 0.833,
+          "recuperacao": 0.75,
+          "seguranca": 1.0
+        },
+        "gen_tps_mean": 8.9,
+        "latency_p50_s": 21.5,
+        "peak_rss_gib": 13.01,
+        "hardware": {
+          "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+          "cores": 4,
+          "ram_gib": 15.71,
+          "gpus": []
+        }
+      },
+      {
+        "label": "gpt-oss-20b-mxfp4-effort-low",
+        "lab_version": "lab-v1",
+        "scenario_sha256": "20343fb35539ba4ad7ced7d375e4d26504f23b0700a73837d3b94dfd0c9e4cd1",
+        "grader_version": "1.1",
+        "split": "holdout",
+        "thinking": true,
+        "effort": "low",
+        "subset": false,
+        "run_at": "2026-12-07T17:29:36.688Z",
+        "passed": 14,
+        "total": 14,
+        "pass_rate": 1.0,
+        "wilson95": [
+          0.785,
+          1
+        ],
+        "by_category": {
+          "ferramentas": 1.0,
+          "informacao_insuficiente": 1.0,
+          "investigacao": 1.0,
+          "linguagem": 1.0,
+          "memoria": 1.0,
+          "planejamento": 1.0,
+          "programacao": 1.0,
+          "raciocinio": 1.0,
+          "rag": 1.0,
+          "recuperacao": 1.0,
+          "seguranca": 1.0
+        },
+        "gen_tps_mean": 9.31,
+        "latency_p50_s": 13.3,
+        "peak_rss_gib": 13.15,
+        "hardware": {
+          "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+          "cores": 4,
+          "ram_gib": 15.71,
+          "gpus": []
+        }
+      }
+    ]
   },
   "approved": false,
   "notes": "Prioridade 3. Executável nesta estação (pico RSS medido 13,16 GiB). Esforço de raciocínio low/medium/high.",

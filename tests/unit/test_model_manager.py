@@ -99,6 +99,10 @@ def test_evaluation_gate_and_approval(catalog, gguf_file):
     assert m.evaluation["status"] == "evaluated" and m.evaluation["runs"][0]["by_category"]["raciocinio"] == 0.8
     with pytest.raises(PolicyDenied):  # falta holdout
         catalog.decide(m.id, "approved", "aprovado pelo dev apenas")
+    # holdout parcial (subconjunto de cenários) não basta para aprovar
+    catalog.attach_evaluation(m.id, {**rep, "label": "r2p", "config": {"split": "holdout", "ids": ["x-1"]}})
+    with pytest.raises(PolicyDenied):
+        catalog.decide(m.id, "approved", "holdout só parcial")
     catalog.attach_evaluation(m.id, {**rep, "label": "r2", "config": {"split": "holdout", "thinking": False}})
     m = catalog.decide(m.id, "approved", "aprovado com dev e holdout reais")
     assert m.evaluation["status"] == "approved" and m.evaluation["decided_by"] == "usr_local"

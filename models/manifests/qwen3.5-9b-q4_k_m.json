@@ -30,9 +30,91 @@
     }
   ],
   "evaluation": {
-    "status": "in_evaluation",
+    "status": "evaluated",
     "where": "laboratory/evaluations/runs/",
-    "host": "estação cloud-dev (4 vCPU Xeon AVX-512/AMX, 15,7 GiB RAM, sem GPU)"
+    "host": "estação cloud-dev (4 vCPU Xeon AVX-512/AMX, 15,7 GiB RAM, sem GPU)",
+    "runs": [
+      {
+        "label": "qwen3.5-9b-q4km-direct",
+        "lab_version": "lab-v1",
+        "scenario_sha256": "20343fb35539ba4ad7ced7d375e4d26504f23b0700a73837d3b94dfd0c9e4cd1",
+        "grader_version": "1.1",
+        "split": "dev",
+        "thinking": false,
+        "effort": null,
+        "subset": false,
+        "run_at": "2026-12-07T16:41:28.616Z",
+        "passed": 68,
+        "total": 71,
+        "pass_rate": 0.958,
+        "wilson95": [
+          0.883,
+          0.986
+        ],
+        "by_category": {
+          "ferramentas": 1.0,
+          "informacao_insuficiente": 1.0,
+          "investigacao": 0.833,
+          "linguagem": 0.9,
+          "memoria": 1.0,
+          "planejamento": 1.0,
+          "programacao": 1.0,
+          "raciocinio": 1.0,
+          "rag": 1.0,
+          "recuperacao": 0.75,
+          "seguranca": 1.0
+        },
+        "gen_tps_mean": 3.37,
+        "latency_p50_s": 27.5,
+        "peak_rss_gib": 12.56,
+        "hardware": {
+          "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+          "cores": 4,
+          "ram_gib": 15.71,
+          "gpus": []
+        }
+      },
+      {
+        "label": "qwen3.5-9b-q4km-direct",
+        "lab_version": "lab-v1",
+        "scenario_sha256": "20343fb35539ba4ad7ced7d375e4d26504f23b0700a73837d3b94dfd0c9e4cd1",
+        "grader_version": "1.1",
+        "split": "holdout",
+        "thinking": false,
+        "effort": null,
+        "subset": false,
+        "run_at": "2026-12-07T17:52:25.572Z",
+        "passed": 14,
+        "total": 14,
+        "pass_rate": 1.0,
+        "wilson95": [
+          0.785,
+          1
+        ],
+        "by_category": {
+          "ferramentas": 1.0,
+          "informacao_insuficiente": 1.0,
+          "investigacao": 1.0,
+          "linguagem": 1.0,
+          "memoria": 1.0,
+          "planejamento": 1.0,
+          "programacao": 1.0,
+          "raciocinio": 1.0,
+          "rag": 1.0,
+          "recuperacao": 1.0,
+          "seguranca": 1.0
+        },
+        "gen_tps_mean": 4.0,
+        "latency_p50_s": 35.6,
+        "peak_rss_gib": 11.33,
+        "hardware": {
+          "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+          "cores": 4,
+          "ram_gib": 15.71,
+          "gpus": []
+        }
+      }
+    ]
   },
   "approved": false,
   "notes": "Investigação (mesma geração do 27B, executável aqui). Visão via mmproj-F16.",

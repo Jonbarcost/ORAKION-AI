@@ -247,18 +247,7 @@ class ModelCatalog:
             raise ModelIntegrityError("Relatório do LAB pertence a outro arquivo de modelo (SHA-256 diverge).")
         if not report.get("total"):
             raise InvalidRequest("Relatório sem cenários executados.")
-        runs = [r for r in m.evaluation.get("runs", []) if r.get("label") != report.get("label")]
-        runs.append({"label": report.get("label"), "lab_version": report.get("lab_version"),
-                     "scenario_sha256": report.get("scenario_sha256"), "split": report["config"].get("split"),
-                     "thinking": report["config"].get("thinking"), "effort": report["config"].get("effort"),
-                     "run_at": report.get("run_at"), "passed": report["passed"], "total": report["total"],
-                     "pass_rate": report["pass_rate"], "wilson95": report.get("wilson95"),
-                     "by_category": {k: round(v["passed"] / v["total"], 3) for k, v in report["by_category"].items()},
-                     "gen_tps_mean": report.get("gen_tps_mean"), "latency_p50_s": report["latency_s"]["p50"],
-                     "peak_rss_gib": report.get("peak_rss_gib"), "hardware": report.get("hardware")})
-        status = m.evaluation.get("status")
-        m.evaluation = {**m.evaluation, "runs": runs,
-                        "status": status if status in ("approved", "rejected") else "evaluated"}
+        m.evaluation = merge_evaluation(m.evaluation, report)
         self.db.execute("UPDATE model_manifests SET manifest_json=? WHERE id=?", (m.model_dump_json(), model_id))
         self._audit("model.evaluation", "allow", model_id, "attached", {"label": report.get("label"),
                                                                         "pass_rate": report["pass_rate"]})
@@ -273,10 +262,10 @@ class ModelCatalog:
         m = self.get(model_id)
         runs = m.evaluation.get("runs", [])
         if decision == "approved":
-            splits = {r.get("split") for r in runs}
+            splits = {r.get("split") for r in runs if not r.get("subset")}  # execuções parciais não contam
             if not {"dev", "holdout"} <= splits:
-                raise PolicyDenied("Aprovação recusada: o modelo precisa de avaliação real no LAB nos splits dev e "
-                                   "holdout. Modelos não avaliados não podem ser declarados aprovados.")
+                raise PolicyDenied("Aprovação recusada: o modelo precisa de avaliação real e completa no LAB nos "
+                                   "splits dev e holdout. Modelos não avaliados não podem ser declarados aprovados.")
         m.evaluation = {**m.evaluation, "status": decision, "decided_by": actor, "decided_at": utc_now(),
                         "justification": justification.strip()}
         self.db.execute("UPDATE model_manifests SET manifest_json=? WHERE id=?", (m.model_dump_json(), model_id))
@@ -292,3 +281,27 @@ class ModelCatalog:
         if self.audit:
             self.audit.record(actor=actor, action=action, decision=decision, resource=resource, outcome=outcome,
                               detail=detail)
+
+
+def summarize_run(report: dict) -> dict:
+    """Resumo de um relatório do ORAKION LAB para o manifesto (sem as respostas)."""
+    cfg = report.get("config", {})
+    return {"label": report.get("label"), "lab_version": report.get("lab_version"),
+            "scenario_sha256": report.get("scenario_sha256"), "grader_version": report.get("grader_version"),
+            "split": cfg.get("split"), "thinking": cfg.get("thinking"),
+            "effort": cfg.get("effort") if cfg.get("thinking") else None,
+            "subset": bool(cfg.get("ids") or cfg.get("categories")),
+            "run_at": report.get("run_at"), "passed": report["passed"], "total": report["total"],
+            "pass_rate": report["pass_rate"], "wilson95": report.get("wilson95"),
+            "by_category": {k: round(v["passed"] / v["total"], 3) for k, v in report["by_category"].items()},
+            "gen_tps_mean": report.get("gen_tps_mean"), "latency_p50_s": report["latency_s"]["p50"],
+            "peak_rss_gib": report.get("peak_rss_gib"), "hardware": report.get("hardware")}
+
+
+def merge_evaluation(evaluation: dict, report: dict) -> dict:
+    """Anexa (ou substitui, pelo rótulo) uma execução. Nunca aprova: o status vai no máximo a 'evaluated'."""
+    run = summarize_run(report)
+    runs = [r for r in evaluation.get("runs", []) if (r.get("label"), r.get("split")) != (run["label"], run["split"])]
+    runs.append(run)
+    status = evaluation.get("status")
+    return {**evaluation, "runs": runs, "status": status if status in ("approved", "rejected") else "evaluated"}
