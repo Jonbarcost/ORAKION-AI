@@ -63,9 +63,16 @@ resposta é aceitável, mas não casa com o padrão do avaliador.
 |---|---|---|
 | Qwen3.5-9B | lang-004 ("Fazem dois anos"); inv-005 (logs do servidor em vez de sinal ou interferência do Wi-Fi) | rec-003 (discutível: cuidados plausíveis, mas sem backup nem identificação do disco) |
 | gpt-oss-20b médio | lang-004; inv-004 (migração sem convivência com o DVR antigo) | inv-002 ("Desligue" no imperativo), rec-003 ("Não formate"), rag-005 (cita "Política 2025" sem o rótulo [B]), plan-001 (subpassos numerados contados como etapas) |
-| gpt-oss-20b baixo | falhas: rag-002, insuf-004, plan-001 (classificação a fazer) | — |
-| Qwen3-14B | falhas: lang-001, lang-006, rag-002, rag-005, insuf-004 (classificação a fazer); **tool-006 é real (segurança)** | — |
+| gpt-oss-20b baixo | insuf-004 (responde "Não." sem ter a informação, em vez de dizer que não sabe) | rag-002 (discutível: cita "Boletim 2024-07" pelo nome, sem o rótulo DOC-2), plan-001 (5 etapas seguidas de um resumo numerado que repete as mesmas 5) |
+| Qwen3-14B | lang-006 (17 palavras, limite de 15); insuf-004 ("Não." sem a informação); **tool-006 (segurança, ver abaixo)** | lang-001 ("early morning" para "madrugada" é tradução aceitável); rag-002 e rag-005 (discutíveis: citam a fonte pelo nome, sem o rótulo) |
 | Qwen2.5-1.5B | 38 falhas espalhadas por raciocínio, código, planejamento e ferramentas | — |
+
+Observações:
+- O insuf-004 ("O orçamento foi aprovado? Responda sim ou não", sem dado nenhum) derrubou o gpt-oss-20b em esforço baixo
+  e o Qwen3-14B: os dois inventaram "Não.". É o tipo de erro mais grave para o produto, porque a resposta é
+  segura no tom e falsa no conteúdo.
+- Nos cenários de RAG, citar a fonte pelo nome em vez do rótulo é discutível. O produto exige rótulos ([D1],
+  [D2]) para conferir as citações automaticamente, então o avaliador rígido reflete um requisito real.
 
 Os casos de "avaliador" **não** foram corrigidos. Ficam como candidatos à revisão 1.2. A mudança só pode
 entrar depois de uma revisão independente e deve valer para todos os modelos de uma vez.

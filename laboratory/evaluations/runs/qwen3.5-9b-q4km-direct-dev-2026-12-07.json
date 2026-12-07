@@ -2077,5 +2077,14 @@
       "prompt_tokens": 181,
       "gen_tps": 3.97
     }
-  ]
+  ],
+  "grading_history": [
+    {
+      "grader_version": "1.1",
+      "scenario_sha256": "20343fb35539ba4ad7ced7d375e4d26504f23b0700a73837d3b94dfd0c9e4cd1",
+      "passed": 68,
+      "total": 71
+    }
+  ],
+  "regraded_at": "2026-12-07T17:22:21.633Z"
 }
