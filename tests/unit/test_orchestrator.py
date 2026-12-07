@@ -98,15 +98,37 @@ def test_engine_failure_marks_task_failed(ctx_factory):
     assert msgs[-1]["status"] == "failed" and msgs[-1]["content"] == "ab"
 
 
-def test_timeout_budget(ctx_factory, monkeypatch):
+def test_timeout_with_partial_answer_is_marked_incomplete(ctx_factory, monkeypatch):
     import orakion.core.modes as modes
 
     monkeypatch.setitem(modes.MODES, "instantaneo", modes.CognitiveMode(
         "instantaneo", "Instantâneo", True, max_tokens=50, timeout_s=0.3))
     ctx = ctx_factory(engine=ScriptedEngine(tokens=["x"] * 50, delay=0.05))
     evs = run(ctx, "x", mode="instantaneo")
+    done = evs[-1]
+    assert done["type"] == "done" and done["status"] == "succeeded"
+    assert done["metrics"]["incomplete"] is True and "tempo" in done["metrics"]["incomplete_reason"]
+    assert any(e["type"] == "notice" and e.get("kind") == "incomplete" for e in evs)
+
+
+def test_timeout_without_answer_fails_with_budget_error(ctx_factory, monkeypatch):
+    import orakion.core.modes as modes
+
+    monkeypatch.setitem(modes.MODES, "instantaneo", modes.CognitiveMode(
+        "instantaneo", "Instantâneo", True, max_tokens=50, timeout_s=0.3))
+    gate = threading.Event()  # nunca liberado: o motor não entrega nada antes do tempo limite
+    ctx = ctx_factory(engine=ScriptedEngine(tokens=["x"] * 5, block_event=gate))
+    evs = run(ctx, "x", mode="instantaneo")
     assert evs[-1]["type"] == "error" and evs[-1]["code"] == "ORK_BUDGET_EXCEEDED"
     assert ctx.tasks.get(evs[-1]["task_id"])["state"] == "failed"
+
+
+def test_length_finish_is_marked_incomplete(ctx_factory):
+    eng = ScriptedEngine(tokens=["a"] * 10, finish="length")
+    ctx = ctx_factory(engine=eng)
+    done = run(ctx, "x", mode="instantaneo")[-1]
+    assert done["status"] == "succeeded" and done["metrics"]["incomplete"] is True
+    assert "tokens" in done["metrics"]["incomplete_reason"]
 
 
 def test_no_model_gives_actionable_error(ctx_factory):

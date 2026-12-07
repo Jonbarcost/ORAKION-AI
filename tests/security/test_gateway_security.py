@@ -39,13 +39,22 @@ def test_planned_endpoints_do_not_pretend(client):
 def test_token_file_permissions(home):
     import os
     import stat
+    import sys
 
     from orakion.guardian.auth import load_or_create_token, token_path
 
     tok = load_or_create_token(home / "secrets")
     assert len(tok) >= 32
-    mode = stat.S_IMODE(os.stat(token_path(home / "secrets")).st_mode)
-    assert mode == 0o600
+    if sys.platform == "win32":
+        import subprocess
+
+        acl = subprocess.run(["icacls", str(token_path(home / "secrets"))], capture_output=True, text=True).stdout
+        assert os.environ["USERNAME"].lower() in acl.lower()
+        for broad in ("Everyone", "BUILTIN\\Users", "Authenticated Users", "Todos", "Usuários"):
+            assert broad.lower() not in acl.lower(), acl
+    else:
+        mode = stat.S_IMODE(os.stat(token_path(home / "secrets")).st_mode)
+        assert mode == 0o600
     assert load_or_create_token(home / "secrets") == tok
 
 

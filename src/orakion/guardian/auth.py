@@ -1,4 +1,4 @@
-"""Autenticação local do gateway: token aleatório em arquivo com permissão 0600.
+"""Autenticação local do gateway: token aleatório em arquivo acessível só ao usuário (0600 / ACL no Windows).
 
 RBAC completo, usuários múltiplos e expiração/revogação de tokens são da F7 (Central/Client).
 Nesta versão o gateway aceita somente loopback e um único usuário local (papel owner).
@@ -10,6 +10,8 @@ import hmac
 import os
 import secrets
 from pathlib import Path
+
+from orakion.util import restrict_to_owner
 
 
 def token_path(secrets_dir: Path) -> Path:
@@ -25,6 +27,7 @@ def load_or_create_token(secrets_dir: Path) -> str:
     fd = os.open(p, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as f:
         f.write(tok)
+    restrict_to_owner(p)  # no Windows o modo 0600 não vale: aplica ACL só do usuário atual
     return tok
 
 

@@ -22,11 +22,13 @@ class ScriptedEngine:
 
     name = "test-double/scripted"
 
-    def __init__(self, tokens=None, delay=0.0, fail_after=None, block_event=None):
+    def __init__(self, tokens=None, delay=0.0, fail_after=None, block_event=None, finish="stop", reasoning=None):
         self.tokens = tokens or ["Olá", ", ", "mundo", "."]
         self.delay = delay
         self.fail_after = fail_after
         self.block_event = block_event
+        self.finish = finish
+        self.reasoning = reasoning or []  # emitido só na 1ª chamada (simula raciocínio longo)
         self.loaded = None
         self.calls = []
 
@@ -41,6 +43,11 @@ class ScriptedEngine:
 
     def stream_chat(self, messages, params, cancel):
         self.calls.append((messages, params))
+        if len(self.calls) == 1:
+            for r in self.reasoning:
+                if cancel.cancelled:
+                    return
+                yield StreamEvent("reasoning", text=r)
         for i, t in enumerate(self.tokens[: params.max_tokens]):
             if self.block_event is not None:
                 self.block_event.wait(timeout=5)
@@ -55,7 +62,7 @@ class ScriptedEngine:
                     return
             yield StreamEvent("delta", text=t)
         yield StreamEvent("done", usage={"completion_tokens": len(self.tokens), "prompt_tokens": 10},
-                          timings={"predicted_per_second": 100.0}, finish_reason="stop")
+                          timings={"predicted_per_second": 100.0}, finish_reason=self.finish)
 
     def health(self):
         return {"engine": self.name, "alive": True, "version": "scripted-1"}

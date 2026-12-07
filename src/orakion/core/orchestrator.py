@@ -10,17 +10,25 @@ from __future__ import annotations
 import threading
 import time
 from collections.abc import Iterator
+from dataclasses import replace
 
 from orakion import __version__
 from orakion.core.classifier import classify
 from orakion.core.modes import CognitiveMode, get_mode, system_prompt
+from orakion.core.reasoning import (
+    NOTICE_INCOMPLETE,
+    NOTICE_SUMMARIZED,
+    ReasoningMeter,
+    plan_budget,
+    synthesis_instruction,
+)
 from orakion.core.sessions import SessionStore
 from orakion.core.tasks import TaskStore
 from orakion.errors import BudgetExceeded, InvalidRequest, OrakionError
 from orakion.guardian.audit import AuditLog
 from orakion.inference.base import CancelToken, ChatMessage, GenerationParams
 from orakion.inference.pool import ModelPool
-from orakion.inference.profiles import generation_overrides
+from orakion.inference.profiles import PROFILES, generation_overrides
 from orakion.inference.router import route
 from orakion.knowledge.store import KnowledgeStore
 from orakion.knowledge.verify import verify_citations
@@ -29,6 +37,10 @@ from orakion.model_manager.catalog import ModelCatalog
 from orakion.storage.db import LOCAL_USER_ID
 
 MAX_INPUT_CHARS = 32_000
+# margem de raciocínio para famílias que sempre raciocinam (gpt-oss no esforço baixo)
+LOW_EFFORT_REASONING_TOKENS = 1024
+# tempo máximo da passada de síntese (resposta resumida após estouro do raciocínio)
+SYNTHESIS_TIMEOUT_S = 180.0
 
 
 KIND_LABEL = {"fact": "fato", "preference": "preferência", "instruction": "instrução", "note": "nota"}
@@ -90,6 +102,7 @@ class ChatService:
         self._gen_lock = threading.Lock()  # fila global: uma geração por vez (CPU compartilhada na F1/Pro inicial)
         self._active: dict[str, CancelToken] = {}
         self._active_lock = threading.Lock()
+        self._tps: dict[str, float] = {}  # velocidade medida por modelo (adapta o tempo de raciocínio)
 
     def cancel_task(self, task_id: str, user_id: str = LOCAL_USER_ID) -> bool:
         self.tasks.get(task_id, user_id)
@@ -170,12 +183,20 @@ class ChatService:
                            "memories": [{"id": x.id, "kind": x.kind, "reason": x.reason} for x in memories],
                            "citations": [r.citation() for r in retrieved]}
                 messages = build_context(history, m, grounding_block(memories, retrieved))
-                over = generation_overrides(model.family or "default", decision.thinking,
-                                            effort_for(model, m.key))
-                if (model.family or "default") == "default":
+                family = model.family or "default"
+                fam = PROFILES.get(family, PROFILES["default"])
+                always_reasons = fam.thinking_control == "reasoning_effort"
+                if decision.thinking:
+                    limit, timeout = m.max_tokens_thinking, m.thinking_timeout_s
+                elif always_reasons:  # ex.: gpt-oss raciocina mesmo no esforço baixo: margem própria
+                    limit, timeout = m.max_tokens + LOW_EFFORT_REASONING_TOKENS, m.timeout_s
+                else:
+                    limit, timeout = m.max_tokens, m.timeout_s
+                budget = (plan_budget(m.key, limit, m.max_tokens, timeout, self._tps.get(model.sha256))
+                          if fam.supports_thinking and (decision.thinking or always_reasons) else None)
+                over = generation_overrides(family, decision.thinking, effort_for(model, m.key))
+                if family == "default":
                     over["temperature"] = m.temperature
-                limit = m.max_tokens_thinking if decision.thinking else m.max_tokens
-                timeout = m.thinking_timeout_s if decision.thinking else m.timeout_s
                 params = GenerationParams(max_tokens=limit, timeout_s=timeout, seed=seed, **over)
                 inner = CancelToken()
                 unlink = cancel.on_cancel(lambda: inner.cancel(cancel.reason or "user"))
@@ -187,6 +208,9 @@ class ChatService:
                 usage = timings = finish = None
                 reasoning_chars = 0
                 last_report = 0
+                meter = ReasoningMeter(budget) if budget else None
+                summarized = None  # motivo do estouro do raciocínio, quando houve síntese
+                incomplete = None
                 try:
                     with self.pool.acquire(model.sha256, model.file_path, decision.plan, decision.mmproj) as engine:
                         self._engine_name, self._engine_version = engine.name, engine.version()
@@ -194,9 +218,14 @@ class ChatService:
                             if ev.kind == "reasoning":
                                 # o raciocínio bruto não é exibido nem persistido; só o progresso
                                 reasoning_chars += len(ev.text)
+                                if meter and not parts and meter.observe(ev.text):
+                                    inner.cancel("reasoning_budget")
+                                    break
                                 if reasoning_chars - last_report >= 400:
                                     last_report = reasoning_chars
-                                    yield {"type": "reasoning", "chars": reasoning_chars}
+                                    yield {"type": "reasoning", "chars": reasoning_chars,
+                                           "tokens": meter.tokens if meter else None,
+                                           "budget": budget.reasoning_tokens if budget else None}
                             elif ev.kind == "delta":
                                 if ttft is None:
                                     ttft = time.perf_counter() - t0
@@ -204,6 +233,44 @@ class ChatService:
                                 yield {"type": "delta", "text": ev.text}
                             elif ev.kind == "done":
                                 usage, timings, finish = ev.usage, ev.timings, ev.finish_reason
+                        empty = not "".join(parts).strip()
+                        if meter and not cancel.cancelled and empty and (
+                                meter.exceeded or finish == "length" or inner.reason == "timeout"):
+                            # fallback: segunda passada sem raciocínio, resposta resumida
+                            summarized = meter.exceeded or ("time" if inner.reason == "timeout" else "tokens")
+                            why = "tempo" if summarized == "time" else "tokens"
+                            yield {"type": "notice", "kind": "summarized",
+                                   "text": NOTICE_SUMMARIZED.format(why=why)}
+                            timer.cancel()
+                            unlink()
+                            parts.clear()
+                            finish = None
+                            inner = CancelToken()
+                            unlink = cancel.on_cancel(lambda: inner.cancel(cancel.reason or "user"))
+                            if cancel.cancelled:
+                                inner.cancel(cancel.reason or "user")
+                            t_syn = min(m.timeout_s, SYNTHESIS_TIMEOUT_S)
+                            timer = threading.Timer(t_syn, lambda: inner.cancel("timeout"))
+                            timer.daemon = True
+                            timer.start()
+                            over2 = generation_overrides(family, False, "low")
+                            if family == "default":
+                                over2["temperature"] = m.temperature
+                            extra = LOW_EFFORT_REASONING_TOKENS // 2 if always_reasons else 0
+                            params2 = GenerationParams(max_tokens=budget.answer_reserve + extra, timeout_s=t_syn,
+                                                       seed=seed, **over2)
+                            last = messages[-1]
+                            msgs2 = messages[:-1] + [replace(
+                                last, content=last.content + "\n\n" + synthesis_instruction(meter.notes(),
+                                                                                           summarized))]
+                            for ev in engine.stream_chat(msgs2, params2, inner):
+                                if ev.kind == "delta":
+                                    if ttft is None:
+                                        ttft = time.perf_counter() - t0
+                                    parts.append(ev.text)
+                                    yield {"type": "delta", "text": ev.text}
+                                elif ev.kind == "done":
+                                    usage, timings, finish = ev.usage, ev.timings, ev.finish_reason
                 finally:
                     timer.cancel()
                     unlink()
@@ -213,10 +280,25 @@ class ChatService:
                                 "task_type": profile.task_type, "complexity": profile.complexity,
                                 "route": decision.reason, "device": decision.plan.device,
                                 "ctx_size": decision.plan.ctx_size, "max_tokens": limit})
+                if meter:
+                    metrics.update({"reasoning_budget": budget.to_dict(), "reasoning_tokens": meter.tokens,
+                                    "reasoning_s": round(meter.elapsed(), 1) if meter.events else 0.0,
+                                    "reasoning_exceeded": meter.exceeded})
+                if summarized:
+                    metrics.update({"answer_mode": "resumida", "passes": 2, "summarized_reason": summarized})
                 if inner.cancelled and inner.reason == "timeout":
-                    raise BudgetExceeded(f"Tempo limite do modo '{m.label}' ({timeout:.0f}s) excedido.",
-                                         detail={"metrics": metrics})
-                if inner.cancelled:
+                    if not "".join(parts).strip():
+                        raise BudgetExceeded(f"Tempo limite do modo '{m.label}' ({timeout:.0f}s) excedido.",
+                                             detail={"metrics": metrics})
+                    incomplete = "tempo limite do modo atingido"
+                elif not inner.cancelled and finish == "length":
+                    incomplete = "limite de tokens da resposta atingido"
+                if incomplete:
+                    metrics.update({"incomplete": True, "incomplete_reason": incomplete})
+                    yield {"type": "notice", "kind": "incomplete", "text": NOTICE_INCOMPLETE.format(why=incomplete)}
+                if metrics.get("tokens_per_s") and not summarized:
+                    self._tps[model.sha256] = metrics["tokens_per_s"]
+                if cancel.cancelled:
                     mid = self._finish_cancelled(tid, corr, user_id, session_id, "".join(parts), model, metrics,
                                                  state)
                     yield {"type": "done", "status": "cancelled", "task_id": tid, "message_id": mid,

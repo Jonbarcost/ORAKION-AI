@@ -45,12 +45,12 @@ def test_httpx_blocked(guard):
 def test_loopback_allowed(guard):
     srv = socket.socket()
     srv.bind(("127.0.0.1", 0))
-    srv.listen(1)
+    srv.listen(8)  # no Windows a fila cheia faz a 2ª conexão expirar: aceitar cada uma
     port = srv.getsockname()[1]
-    c = socket.create_connection(("127.0.0.1", port), timeout=1)
-    c.close()
-    c = socket.create_connection(("localhost", port), timeout=1)
-    c.close()
+    for host in ("127.0.0.1", "localhost"):
+        c = socket.create_connection((host, port), timeout=3)
+        srv.accept()[0].close()
+        c.close()
     srv.close()
 
 

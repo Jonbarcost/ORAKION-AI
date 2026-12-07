@@ -86,10 +86,9 @@ class Config:
         for d in (self.home, self.db_path.parent, self.models_dir, self.logs_dir, self.backups_dir,
                   self.runtime_dir, self.secrets_dir):
             d.mkdir(parents=True, exist_ok=True)
-        try:
-            os.chmod(self.secrets_dir, 0o700)
-        except OSError:
-            pass
+        from orakion.util import restrict_to_owner
+
+        restrict_to_owner(self.secrets_dir)
 
     def resolve_llama_server(self) -> Path | None:
         """Localiza o binário llama-server (nunca baixa nada)."""
