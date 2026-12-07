@@ -11,10 +11,10 @@ Atualizado a cada ~10 minutos durante a missão. Percentuais são estimativas de
 | E | Conhecimento documental offline (RAG híbrido) | Implementada; validada (13/14) | 100 |
 | F | Caixa de diálogo e comportamentos do ORAK | Implementada e testada | 100 |
 | G | Interface e conversa profissional | Implementada, testada, capturas e vídeo reais | 100 |
-| H | Instalador Windows, pacote de modelos, primeira execução | Build completo na CI (VM 16 GB sem GPU); falta a captura da GUI congelada | 90 |
-| I | Documentação, capturas, vídeo, relatório, roadmap | Relatório, guia, roadmap, CHANGELOG, capturas e vídeo prontos | 90 |
+| H | Instalador Windows, pacote de modelos, primeira execução | Build completo na CI (VM 16 GB sem GPU), interface instalada abre | 100 |
+| I | Documentação, capturas, vídeo, relatório, roadmap | Concluída | 100 |
 
-**Total estimado: ~95%. Restante: captura da GUI no Windows (CI) e fechamento.**
+**Implementação da missão: concluída (100%).**
 **Homologação: não declarada** — depende de validação em Windows físico e revisão independente.
 
 ## Histórico
@@ -26,3 +26,5 @@ Atualizado a cada ~10 minutos durante a missão. Percentuais são estimativas de
   CI Linux foi a dependência pypdf não declarada (corrigida no mesmo commit).
 - 21:05 — total ~95%. Primeiro build Windows completo na CI (VM 16 GB, sem GPU). Medição real mostrou que o
   repack do llama.cpp deixava o gpt-oss sem proteção de memória: corrigido no planejador. Vídeo real gravado.
+- 21:25 — implementação concluída. Build Windows final verde (run 47920641954), com a interface instalada abrindo
+  depois da correção dos executáveis de mesmo nome. Homologação pendente: Windows físico + revisão independente.
