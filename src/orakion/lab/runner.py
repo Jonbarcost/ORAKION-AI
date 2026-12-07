@@ -6,6 +6,7 @@ ferramentas avaliam apenas a DECISÃO de chamada; nada é executado).
 
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import statistics
@@ -21,7 +22,7 @@ from orakion.core.modes import BASE_SYSTEM_PROMPT
 from orakion.hardware.detect import detect
 from orakion.inference.base import CancelToken, ChatMessage, GenerationParams
 from orakion.inference.profiles import detect_family, generation_overrides
-from orakion.lab.graders import grade
+from orakion.lab.graders import GRADER_VERSION, grade
 from orakion.model_manager.manifest import read_gguf_metadata
 from orakion.util import sha256_file, utc_now
 
@@ -113,6 +114,57 @@ def build_messages(s: dict) -> list[ChatMessage]:
     return msgs
 
 
+def summarize(results: list[dict]) -> dict:
+    by_cat: dict[str, list[int]] = {}
+    for r in results:
+        by_cat.setdefault(r["category"], [0, 0])
+        by_cat[r["category"]][0] += r["passed"]
+        by_cat[r["category"]][1] += 1
+    n, ok = len(results), sum(r["passed"] for r in results)
+    lat = [r["latency_s"] for r in results]
+    tps = [r["gen_tps"] for r in results if r["gen_tps"]]
+    return {
+        "passed": ok, "total": n, "pass_rate": round(ok / n, 3) if n else None, "wilson95": wilson(ok, n),
+        "by_category": {k: {"passed": v[0], "total": v[1]} for k, v in sorted(by_cat.items())},
+        "latency_s": {"p50": pct(lat, 0.5), "p95": pct(lat, 0.95), "mean": round(statistics.mean(lat), 1) if lat
+                      else None},
+        "gen_tps_mean": round(statistics.mean(tps), 2) if tps else None,
+        "errors": sum(1 for r in results if r["error"]),
+    }
+
+
+def regrade(report: dict, scenarios_path: Path) -> dict:
+    """Reavalia respostas ARMAZENADAS com os avaliadores atuais (sem nova geração).
+
+    Só é válido se os enunciados forem idênticos aos da execução: cada cenário é conferido pelo hash do prompt
+    registrado. A avaliação original fica preservada em 'grading_history'.
+    """
+    scen = {s["id"]: s for s in load_scenarios(scenarios_path, "all", "", "")}
+    for r in report["results"]:
+        s = scen[r["id"]]
+        if r.get("prompt_sha256") and r["prompt_sha256"] != prompt_hash(s):
+            raise ValueError(f"Enunciado de {r['id']} mudou desde a execução; reavaliação inválida.")
+        if r["error"]:
+            continue
+        checks = [(c, grade(c, r["answer"], r["tool_calls"])) for c in s["checks"]]
+        r["passed"] = all(o.passed for _, o in checks)
+        r["checks"] = [{"type": c["type"], "passed": o.passed, "detail": o.detail} for c, o in checks]
+    hist = report.setdefault("grading_history", [])
+    hist.append({"grader_version": report.get("grader_version", "1.0"), "scenario_sha256": report["scenario_sha256"],
+                 "passed": report["passed"], "total": report["total"]})
+    report.update(summarize(report["results"]))
+    report["grader_version"] = GRADER_VERSION
+    report["scenario_sha256"] = sha256_file(scenarios_path)
+    report["regraded_at"] = utc_now()
+    return report
+
+
+def prompt_hash(s: dict) -> str:
+    body = json.dumps({"prompt": s.get("prompt"), "messages": s.get("messages"), "system": s.get("system"),
+                       "tools": s.get("tools")}, ensure_ascii=False, sort_keys=True)
+    return hashlib.sha256(body.encode()).hexdigest()
+
+
 def run(engine, scenarios_path: Path, cfg: RunConfig, out_path: Path | None = None, log=print) -> dict:
     meta = read_gguf_metadata(Path(cfg.model_path))
     family = detect_family(meta.get("architecture"), meta.get("name"))
@@ -150,6 +202,7 @@ def run(engine, scenarios_path: Path, cfg: RunConfig, out_path: Path | None = No
         checks = [] if err else [(c, grade(c, answer, calls)) for c in s["checks"]]
         passed = not err and all(o.passed for _, o in checks)
         r = {"id": s["id"], "category": s["category"], "split": s["split"], "source": s.get("source", "original"),
+             "prompt_sha256": prompt_hash(s),
              "passed": passed, "error": err, "answer": answer, "reasoning_chars": len("".join(reasoning)),
              "tool_calls": calls, "finish_reason": finish,
              "checks": [{"type": c["type"], "passed": o.passed, "detail": o.detail} for c, o in checks],
@@ -165,16 +218,9 @@ def run(engine, scenarios_path: Path, cfg: RunConfig, out_path: Path | None = No
                                                                                      + "\n")
     sampler.stop()
     hw = detect()
-    by_cat: dict[str, list[int]] = {}
-    for r in results:
-        by_cat.setdefault(r["category"], [0, 0])
-        by_cat[r["category"]][0] += r["passed"]
-        by_cat[r["category"]][1] += 1
-    n, ok = len(results), sum(r["passed"] for r in results)
-    lat = [r["latency_s"] for r in results]
-    tps = [r["gen_tps"] for r in results if r["gen_tps"]]
     report = {
         "lab_version": "lab-v1", "scenario_file": str(scenarios_path), "scenario_sha256": sha256_file(scenarios_path),
+        "grader_version": GRADER_VERSION,
         "run_at": utc_now(), "orakion_version": __version__, "label": cfg.label,
         "config": {k: v for k, v in cfg.__dict__.items() if k != "model_sha256"},
         "model": {"file": Path(cfg.model_path).name, "sha256": sha, "family": family, **{k: meta.get(k) for k in (
@@ -182,17 +228,14 @@ def run(engine, scenarios_path: Path, cfg: RunConfig, out_path: Path | None = No
         "generation": over, "engine": engine.version(), "engine_load_s": load_s,
         "hardware": {"cpu": hw.cpu_model, "cores": hw.cpu_physical_cores, "ram_gib": hw.ram_total_gib,
                      "gpus": [g.name for g in hw.gpus]},
-        "passed": ok, "total": n, "pass_rate": round(ok / n, 3) if n else None, "wilson95": wilson(ok, n),
-        "by_category": {k: {"passed": v[0], "total": v[1]} for k, v in sorted(by_cat.items())},
-        "latency_s": {"p50": pct(lat, 0.5), "p95": pct(lat, 0.95), "mean": round(statistics.mean(lat), 1) if lat
-                      else None},
-        "gen_tps_mean": round(statistics.mean(tps), 2) if tps else None,
-        "peak_rss_gib": round(sampler.peak / 1024**3, 2), "errors": sum(1 for r in results if r["error"]),
+        "peak_rss_gib": round(sampler.peak / 1024**3, 2),
+        **summarize(results),
         "results": results,
     }
     if out_path:
         out_path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
         out_path.with_suffix(".partial.jsonl").unlink(missing_ok=True)
-    log(f"TOTAL {ok}/{n} ({report['pass_rate']}) IC95={report['wilson95']} p50={report['latency_s']['p50']}s "
+    log(f"TOTAL {report['passed']}/{report['total']} ({report['pass_rate']}) IC95={report['wilson95']} "
+        f"p50={report['latency_s']['p50']}s "
         f"p95={report['latency_s']['p95']}s tok/s={report['gen_tps_mean']} RAM pico={report['peak_rss_gib']} GiB")
     return report

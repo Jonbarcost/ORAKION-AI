@@ -1,6 +1,6 @@
 {
   "version": "lab-v1",
-  "sha256": "0137c7893d49f324a981dcd4ef2173c5ed20fc2dea1b31bb96395fc65bcce2ac",
+  "sha256": "20343fb35539ba4ad7ced7d375e4d26504f23b0700a73837d3b94dfd0c9e4cd1",
   "total": 85,
   "dev": 71,
   "holdout": 14,
@@ -16,5 +16,18 @@
     "rag",
     "recuperacao",
     "seguranca"
+  ],
+  "revisions": [
+    {
+      "rev": "1.0",
+      "date": "2026-12-07",
+      "change": "congelamento inicial (antes, só ajuste de enunciado ambíguo 'Resposta: N' → 'Resposta: <número>', sem execução oficial)"
+    },
+    {
+      "rev": "1.1",
+      "date": "2026-12-07",
+      "change": "avaliadores dev: lang-004 aceita a correção singular ('o relatório foi'), ambígua no enunciado; reas-005 aceita 'não é técnico certificado'; inv-002 aceita interromper a escrita no disco (desligar/retirar HDD) como primeira ação; normalização Unicode de hífens/espaços (grader 1.1)",
+      "reason": "falsos negativos observados na 1ª execução do gpt-oss-20b; aplicado a todos os modelos por reavaliação das respostas armazenadas"
+    }
   ]
 }

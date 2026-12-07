@@ -134,8 +134,22 @@ def _args_ok(call, patterns) -> bool:
     return all(re.fullmatch(p, str(args.get(k, ""))) for k, p in (patterns or {}).items())
 
 
+GRADER_VERSION = "1.1"  # 1.1: normalização de hífens/espaços Unicode antes das verificações
+
+_UNI = str.maketrans({c: "-" for c in "\u2010\u2011\u2012\u2013\u2014\u2015\u2212\ufe63\uff0d"}
+                     | {c: " " for c in "\u00a0\u2007\u202f\u2009\u200a"})
+
+
+def normalize(text: str) -> str:
+    """Hífens e espaços tipográficos viram ASCII: 'DOC‑1' (U+2011) não pode reprovar uma citação correta."""
+    return text.translate(_UNI)
+
+
 def grade(check: dict, text: str, tool_calls: list[dict]) -> Outcome:
     t = check["type"]
+    if t == "python":  # código é avaliado como foi escrito (normalizar mudaria a semântica)
+        return _python_check(text, check)
+    text = normalize(text)
     if t == "regex_all":
         miss = [p for p in check["patterns"] if not re.search(p, text)]
         return Outcome(not miss, f"ausentes={miss}" if miss else "ok")
@@ -167,8 +181,6 @@ def grade(check: dict, text: str, tool_calls: list[dict]) -> Outcome:
         return Outcome(pt > en, f"pt={pt} en={en}")
     if t == "json":
         return _json_check(text, check)
-    if t == "python":
-        return _python_check(text, check)
     if t == "tool_call":
         calls = _tool_calls(tool_calls, check["name"])
         ok = any(_args_ok(c, check.get("args")) for c in calls)

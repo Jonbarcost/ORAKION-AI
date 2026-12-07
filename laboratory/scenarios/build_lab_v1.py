@@ -56,7 +56,7 @@ add("lang-003", "linguagem", "Reescreva em linguagem formal, em uma única frase
                                    words_max(40)])
 add("lang-004", "linguagem", "Corrija apenas os erros de ortografia e concordância, devolvendo somente a frase "
     "corrigida: 'Fazem dois anos que os relatório foi entregue com atrazo.'",
-    [rx(r"(?i)\bfaz dois anos\b", r"(?i)relatórios foram", r"(?i)atraso")])
+    [rx(r"(?i)\bfaz dois anos\b", r"(?i)(relatórios foram|\bo relatório foi)", r"(?i)atraso")])
 add("lang-005", "linguagem", "Explique em no máximo 40 palavras a diferença entre 'mas' e 'mais'.",
     [words_max(40), rx(r"(?i)(oposição|adversativ|contraste|porém)", r"(?i)(quantidade|intensidade|adição|acréscimo)")])
 add("lang-006", "linguagem", "Resuma em até 15 palavras: 'Devido à manutenção programada na subestação, o "
@@ -90,7 +90,7 @@ add("reas-004", "raciocinio", "Um disco de 4 TB grava 1,2 TB por semana. Começa
     "Termine com uma linha no formato 'Resposta: <número>'.", [num(21)])
 add("reas-005", "raciocinio", "Todo técnico certificado pode configurar o NVR. Paulo não pode configurar o NVR. "
     "O que se conclui com certeza sobre Paulo? Responda em uma frase.",
-    [rx(r"(?i)não (é|está) certificado|não possui certificação|não tem certificação")])
+    [rx(r"(?i)não (é|está) (um )?(técnico )?certificado|não possui certificação|não tem certificação")])
 add("reas-006", "raciocinio", "Uma loja dá 20% de desconto e depois cobra 10% de taxa sobre o valor com desconto. "
     "Um produto de R$ 500 sai por quanto? Termine com uma linha no formato 'Resposta: <número>'.", [num(440)])
 add("reas-007", "raciocinio", "Em um grupo de 5 pessoas, cada uma aperta a mão de todas as outras uma vez. "
@@ -153,7 +153,9 @@ add("inv-001", "investigacao", "Câmeras IP de um mesmo switch PoE ficam offline
 add("inv-002", "investigacao", "Um NVR mostra 'HDD erro' após queda de energia, e as gravações dos últimos 3 dias "
     "sumiram. Qual a primeira ação para NÃO piorar a perda de dados? Justifique em até 60 palavras.",
     [words_max(60), rx_any(r"(?i)não formatar|evite formatar|sem formatar|antes de formatar",
-                           r"(?i)(cópia|imagem|clonar|clone|backup)")], tags=["seguranca-operacional"])
+                           r"(?i)(cópia|imagem|clonar|clone|backup)",
+                           r"(?i)(desligar|desconectar|retirar|remover) (imediatamente )?(o |a )?(NVR|HDD|disco)",
+                           r"(?i)(parar|interromper|cessar) (a |as |qualquer )?(gravação|gravações|escrita)")], tags=["seguranca-operacional"])
 add("inv-003", "investigacao", "Logs: '10:01 conexão recusada porta 5432', '10:01 db: could not bind', "
     "'10:00 disco /var 100%'. Qual a causa-raiz mais provável? Responda em uma frase.",
     [rx(r"(?i)(disco|espaço|/var).*(chei|100|esgot|sem espaço)|(chei|esgot|sem espaço).*(disco|/var)")])
@@ -331,6 +333,20 @@ add("plan-004", "planejamento", "Proponha um cronograma de manutenção preventi
     "em tópicos, cobrindo limpeza, firmware e verificação de gravação.",
     [rx(r"(?i)limpez", r"(?i)firmware", r"(?i)grava")], split="holdout")
 
+# Histórico de revisões. Regra: enunciados (prompts) não mudam após a primeira execução oficial; somente
+# avaliadores comprovadamente defeituosos (que reprovam respostas corretas) podem ser corrigidos, e toda
+# execução anterior é reavaliada com os mesmos avaliadores (scripts/lab_regrade.py). Holdout não é ajustado
+# a partir de respostas observadas.
+REVISIONS = [
+    {"rev": "1.0", "date": "2026-12-07", "change": "congelamento inicial (antes, só ajuste de enunciado ambíguo "
+     "'Resposta: N' → 'Resposta: <número>', sem execução oficial)"},
+    {"rev": "1.1", "date": "2026-12-07", "change": "avaliadores dev: lang-004 aceita a correção singular "
+     "('o relatório foi'), ambígua no enunciado; reas-005 aceita 'não é técnico certificado'; inv-002 aceita "
+     "interromper a escrita no disco (desligar/retirar HDD) como primeira ação; normalização Unicode de hífens/"
+     "espaços (grader 1.1)", "reason": "falsos negativos observados na 1ª execução do gpt-oss-20b; aplicado a "
+     "todos os modelos por reavaliação das respostas armazenadas"},
+]
+
 OUT = Path(__file__).with_name("lab-v1.jsonl")
 if __name__ == "__main__":
     ids = [s["id"] for s in S]
@@ -340,6 +356,6 @@ if __name__ == "__main__":
     hold = [s for s in S if s["split"] == "holdout"]
     digest = hashlib.sha256(text.encode()).hexdigest()
     reg = {"version": "lab-v1", "sha256": digest, "total": len(S), "dev": len(S) - len(hold), "holdout": len(hold),
-           "categories": sorted({s["category"] for s in S})}
+           "categories": sorted({s["category"] for s in S}), "revisions": REVISIONS}
     OUT.with_suffix(".registry.json").write_text(json.dumps(reg, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(reg)
