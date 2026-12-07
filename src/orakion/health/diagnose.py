@@ -53,7 +53,7 @@ def offline_probe() -> dict:
 
 
 def engine_probe(ctx, mode: str = "equilibrado") -> dict:
-    from orakion.core.tasks import CancelToken
+    from orakion.inference.base import CancelToken
 
     out: dict = {"prompt": PROMPT}
     stop = threading.Event()
