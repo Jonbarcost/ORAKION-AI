@@ -346,3 +346,77 @@ def test_no_global_input_hooks_or_cursor_logging_in_product_code():
     for p in orak:
         text = p.read_text(encoding="utf-8")
         assert "import logging" not in text and ".audit(" not in text and "print(" not in text, p
+
+
+# ------------------------------------------------------------------ gesto de apontar
+def test_guiding_raises_pointing_gesture_toward_target_and_lowers(qapp, win):
+    o = win.orak
+    win.open_help()
+    pump(qapp, 700)
+    assert o.state == OrakState.GUIDING and o.pose.progress == 1.0 and o.pose.side == "esq"
+    lst = win.help_panel.list
+    ids = [lst.item(i).data(Qt.ItemDataRole.UserRole).id for i in range(lst.count())]
+    lst.setCurrentRow(ids.index("cancelar"))
+    win.help_panel.btn_show.click()  # destaca "Cancelar" (à esquerda e na mesma altura do ORAK)
+    pump(qapp, 600)
+    assert o.pose.goal_elev < 12  # mira mais baixa que a do painel (acima)
+    win.help_panel.close_panel()
+    pump(qapp, 600)
+    assert o.state == OrakState.IDLE and o.pose.progress == 0.0
+    assert not o.pose.animating
+
+
+def test_pointing_gesture_starts_seamless_with_the_approved_art(qapp):
+    from PySide6.QtGui import QImage
+
+    o = OrakWidget(height=100, reduced_motion=True)
+    o.show()
+    pump(qapp, 50)
+
+    def grab():
+        img = o.grab().toImage().convertToFormat(QImage.Format.Format_RGBA8888)
+        return bytes(img.constBits())
+
+    rest = grab()
+    o.pose.progress = 1e-9  # caminho de pose ativo, ângulo ~0: deve coincidir com a arte original
+    o.pose.side = "esq"
+    o.update()
+    pump(qapp, 30)
+    started = grab()
+    diff = max(abs(a - b) for a, b in zip(rest, started, strict=True))
+    assert diff <= 2, diff  # transição cruzada: o gesto começa exatamente na arte aprovada
+    o.close()
+
+
+def test_reduced_motion_and_collapsed_pose_behaviour(qapp, win):
+    o = win.orak
+    win.apply_ui(orak_reduced_motion=True)
+    win.open_help()
+    pump(qapp, 80)
+    assert o.pose.progress == 1.0  # sem animação: pose aparece já pronta
+    win.help_panel.close_panel()
+    pump(qapp, 80)
+    assert o.pose.progress == 0.0
+    win.apply_ui(orak_reduced_motion=False, orak_collapsed=True)
+    win.open_help()
+    pump(qapp, 600)
+    assert o.pose.progress == 0.0  # recolhido: só a cabeça, sem gesto
+    win.help_panel.close_panel()
+    win.apply_ui(orak_collapsed=False)
+
+
+# ------------------------------------------------------------------ logo oficial
+def test_official_logo_is_used_in_sidebar_welcome_and_icon(qapp, win):
+    from orakion.command import brand
+
+    for name in (brand.SYMBOL, brand.WORDMARK, brand.LOGO):
+        assert brand.renderer(name).isValid()
+    logo = win.findChild(QWidget, "brand_logo")
+    assert logo is not None and logo.isVisible() and logo.accessibleName() == "Logo ORAKION"
+    assert not win.windowIcon().isNull()
+    html = win.chat_page.view.toHtml()
+    assert "brand:simbolo" in html and "logo provisório" not in html
+    pm = brand.pixmap(brand.SYMBOL, 64, dpr=2.0)
+    img = pm.toImage()
+    assert img.width() == 128 and img.pixelColor(42, 86).alpha() == 0  # interior vazado do anel
+    assert img.pixelColor(64, 64).red() > 200  # ponto vermelho (deslocado para cima e à direita)

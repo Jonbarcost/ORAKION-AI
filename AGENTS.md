@@ -24,3 +24,5 @@ respostas do gpt-oss-20b; (2) limiares do classificador e da recuperação; (3) 
 planejador frente a medições reais em GPU.
 (4) ORAK (ADR-0009): avaliar a fidelidade à arte aprovada (inclusive o preenchimento da elipse facial e as
 expressões procedurais), a amplitude do olhar (14×8 px de arte) e o custo de 30 FPS em repouso.
+(5) Gesto de apontar (`orak/pose.py`, `scripts/orak_build_pose.py`) e vetorização do logo (ADR-0010):
+conferir a fidelidade visual com o proprietário; substituir pela versão vetorial original do logo, se existir.

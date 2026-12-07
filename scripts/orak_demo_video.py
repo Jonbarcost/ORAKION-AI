@@ -34,7 +34,7 @@ WIN = (1280, 800)
 def child(mode: str, info_path: str) -> None:
     sys.path.insert(0, str(ROOT / "src"))
     os.environ.setdefault("ORAKION_RAM_AVAILABLE_GIB", "32")
-    from PySide6.QtCore import QPoint
+    from PySide6.QtCore import QPoint, Qt
     from PySide6.QtGui import QCursor
     from PySide6.QtTest import QTest
     from PySide6.QtWidgets import QApplication
@@ -92,9 +92,16 @@ def child(mode: str, info_path: str) -> None:
         glide([(1400, 870)], 1.0, hold=1.6)  # sai da janela: o olhar volta ao centro
         glide([(900, 500)], 0.8, hold=0.6)
         glide([(ox, oy + 10)], 0.9, hold=0.5)
-        QTest.mouseClick(o, __import__("PySide6.QtCore", fromlist=["Qt"]).Qt.MouseButton.LeftButton)
-        pump(2200)  # painel de ajuda aberto por clique
-        win.help_panel.close_panel()
+        QTest.mouseClick(o, Qt.MouseButton.LeftButton)
+        pump(2000)  # painel aberto por clique: o ORAK ergue a manga na direção do painel
+        lst = win.help_panel.list
+        ids = [lst.item(i).data(Qt.ItemDataRole.UserRole).id for i in range(lst.count())]
+        lst.setCurrentRow(ids.index("cancelar"))
+        pump(600)
+        win.help_panel.btn_show.click()  # "Mostrar na tela": destaca Cancelar e o gesto se reorienta
+        pump(2600)
+        win.help_panel.close_panel()  # o braço desce
+        pump(900)
         glide([(300, 300)], 0.9, hold=0.8)
     else:
         res = {}

@@ -51,8 +51,9 @@ TOPICS: dict[str, HelpTopic] = {t.id: t for t in [
       "permitidas e tentativas externas são bloqueadas e auditadas. O indicador fica na barra inferior.",
       target="status_net"),
     T("orak", "Sobre o ORAK", "Sou o guia visual do ORAKION. Minhas expressões mostram o estado real do sistema "
-      "(analisando, gerando, concluído, atenção) — não são emoções. Você pode me recolher, ocultar ou reduzir o "
-      "movimento em Configurações.", target="settings_orak", page="settings"),
+      "(analisando, gerando, concluído, atenção) — não são emoções. Quando a ajuda está aberta, aponto com a manga "
+      "o painel ou o controle que você pediu para mostrar; nunca clico nem altero nada. Você pode me recolher, "
+      "ocultar ou reduzir o movimento em Configurações.", target="settings_orak", page="settings"),
     T("planejado", "Ainda não disponível", "Agentes, ferramentas, automações, projetos, voz, anexos, OCR e criação "
       "estão Planejados e aparecem desabilitados no menu. Nada disso é simulado.", status="Planejada"),
 ]}

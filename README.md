@@ -10,7 +10,8 @@ independente do ORAKION VISION (integração apenas opcional, futura — ADR-000
 > de ferramenta no motor; **memória persistente** e **base documental local com citações verificadas** (F3,
 > primeiro incremento); ORAKION LAB com 445 cenários (85 autorais + 360 paramétricos); **ORAK**, guia visual
 > do ORAKION COMMAND, cujos olhos seguem o cursor e cujas expressões refletem o estado real do núcleo
-> ([relatório e vídeo](docs/reports/2026-12-07-orak.md); aprovação visual do proprietário pendente).
+> e que aponta o caminho com a manga do manto ([relatório e vídeo](docs/reports/2026-12-07-orak.md)); **logo oficial**
+> integrado à interface ([ADR-0010](docs/adr/0010-logo-oficial.md)).
 > **Nenhum modelo está aprovado.** Os candidatos Professional executáveis nesta estação estão em avaliação; os
 > que exigem mais memória (Qwen3.5-27B, Qwen3-32B, Qwen3-30B-A3B…) estão **pendentes de hardware** — ver
 > [ADR-0006](docs/adr/0006-direcionamento-profissional.md).

@@ -11,7 +11,7 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-from PySide6.QtCore import QObject, Qt, QThread, QTimer, Signal
+from PySide6.QtCore import QObject, QPointF, Qt, QThread, QTimer, QUrl, Signal
 from PySide6.QtGui import QAction, QKeySequence, QTextDocument
 from PySide6.QtWidgets import (
     QApplication,
@@ -39,7 +39,7 @@ from PySide6.QtWidgets import (
 )
 
 from orakion import PRODUCT_NAME, __version__
-from orakion.command import theme
+from orakion.command import brand, theme
 from orakion.command.orak.help import suggestion_for_error
 from orakion.command.orak.panel import HighlightOverlay, OrakHelpPanel
 from orakion.command.orak.state import OrakStateMachine
@@ -241,10 +241,13 @@ class ChatPage(QWidget):
 
     def render(self):
         if not self.messages:
-            # Tela inicial: marca d'água tipográfica (logo oficial ainda não recebido; não recriado a partir do ORAK)
+            # Tela inicial: marca d'água com o símbolo oficial (logo fornecido pelo proprietário), em baixa opacidade
+            dpr = self.view.devicePixelRatioF()
+            self.view.document().addResource(QTextDocument.ResourceType.ImageResource, QUrl("brand:simbolo"),
+                                             brand.pixmap(brand.SYMBOL, 150, dpr=dpr, opacity=0.09))
             self.view.setHtml(
-                "<br>" * 7 + "<div style='text-align:center;'>"
-                f"<p style='font-size:64px; letter-spacing:18px; color:#16233A; font-weight:300;'>ORAKION</p>"
+                "<br>" * 5 + "<div style='text-align:center;'>"
+                "<p><img src='brand:simbolo' width='150' height='150'></p>"
                 f"<p style='font-size:15px; color:{theme.IVORY}; letter-spacing:3px;'>{PRODUCT_NAME.upper()}</p>"
                 f"<p style='color:{MUTED};'>Inteligência local e offline. Nada sai deste computador.</p>"
                 f"<p style='color:{MUTED};'>Escreva abaixo e pressione Ctrl+Enter. "
@@ -714,6 +717,7 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.ctx = ctx
         self.setWindowTitle(f"{PRODUCT_NAME} — ORAKION COMMAND")
+        self.setWindowIcon(brand.app_icon())
         self.resize(1280, 800)
         self._ui_path = ctx.config.home / "ui.json"
         self.ui = UiSettings.load(self._ui_path)
@@ -723,15 +727,14 @@ class MainWindow(QMainWindow):
         side.setFixedWidth(230)
         sl = QVBoxLayout(side)
         sl.setContentsMargins(0, 0, 0, 0)
-        brand = QLabel("ORAKION")
-        brand.setObjectName("brand")
-        brand.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        brand.setToolTip("Marcador provisório: logo oficial ainda não recebido")
-        brand.setStyleSheet(f"background: {PANEL}; padding: 18px 0 2px 0;")
-        sub = QLabel("logo provisório")
-        sub.setObjectName("muted")
-        sub.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        sub.setStyleSheet(f"background: {PANEL}; font-size: 10px; padding-bottom: 12px;")
+        logo_box = QWidget()
+        logo_box.setStyleSheet(f"background: {PANEL};")
+        lb = QVBoxLayout(logo_box)
+        lb.setContentsMargins(0, 18, 0, 14)
+        logo = brand.LogoWidget(brand.LOGO, max_width=118)
+        logo.setObjectName("brand_logo")
+        logo.setToolTip("ORAKION — logo oficial")
+        lb.addWidget(logo)
         self.nav = QListWidget()
         self.nav.setObjectName("nav")
         self.nav.setAccessibleName("Navegação")
@@ -744,8 +747,7 @@ class MainWindow(QMainWindow):
             self.nav.addItem(it)
             self._nav_keys.append(key)
         self.nav.currentRowChanged.connect(self._on_nav)
-        sl.addWidget(brand)
-        sl.addWidget(sub)
+        sl.addWidget(logo_box)
         sl.addWidget(self.nav, 1)
 
         self.stack = QStackedWidget()
@@ -853,6 +855,8 @@ class MainWindow(QMainWindow):
                                  muted=self.ui.orak_suggestions_muted)
         self._pending_topic = None
         self.orak.set_suggestion(None)
+        hp = self.help_panel
+        self.orak.point_at(QPointF(hp.mapToGlobal(hp.rect().center())))  # gesto na direção do painel
 
     def _help_navigate(self, key: str) -> None:
         if key in self.pages:
@@ -864,6 +868,7 @@ class MainWindow(QMainWindow):
             return
         self.overlay.show_for(target)
         self.help_panel.raise_()
+        self.orak.point_at(QPointF(target.mapToGlobal(target.rect().center())))  # aponta o controle destacado
 
     # ------------------------------------------------------------------ navegação
     def _on_nav(self, row: int):
@@ -919,6 +924,7 @@ def main(home: str | None = None, argv: list[str] | None = None) -> int:
     app = QApplication.instance() or QApplication(argv or sys.argv)
     app.setApplicationName(PRODUCT_NAME)
     app.setStyleSheet(STYLE)
+    app.setWindowIcon(brand.app_icon())
     try:
         ctx = create_app_context(Path(home) if home else None)
     except OrakionError as e:

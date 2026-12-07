@@ -1,0 +1,56 @@
+{
+  "fonte": "orakion_logo_oficial.png",
+  "tamanho_original": [
+    1536,
+    2730
+  ],
+  "anel": {
+    "centro": [
+      777.49,
+      1231.53
+    ],
+    "raio_externo": 329.58,
+    "raio_interno": 225.48,
+    "centro_interno": [
+      777.29,
+      1231.49
+    ],
+    "desvio_borda_px": [
+      0.385,
+      0.292
+    ],
+    "pontos": [
+      1061,
+      1038
+    ],
+    "cortes_graus": [
+      -94.11,
+      -38.01
+    ],
+    "abertura_graus": 56.1
+  },
+  "ponto": {
+    "centro": [
+      822.37,
+      1186.64
+    ],
+    "raio": 90.1
+  },
+  "cores": {
+    "marfim": "#F4F1EA",
+    "vermelho": "#FE4625",
+    "fundo": "#1A2434"
+  },
+  "wordmark_px": [
+    277,
+    1687,
+    975,
+    151
+  ],
+  "potrace_paths": 1,
+  "fidelidade": {
+    "anel_iou": 0.9889,
+    "ponto_iou": 0.9905,
+    "wordmark_iou": 0.996
+  }
+}

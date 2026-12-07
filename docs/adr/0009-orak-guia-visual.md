@@ -1,6 +1,7 @@
 # ADR-0009 — ORAK: guia visual nativo do ORAKION COMMAND
 
-- Status: Aceita (implementação **Testada** em Linux; **aprovação visual do proprietário pendente**)
+- Status: Aceita. Implementação **Testada** em Linux. Aprovação do proprietário **condicionada** ao logo oficial e
+  ao gesto de apontar ("Aprovo após esses detalhes", 2026-12-07): ambos entregues, falta a conferência final
 - Data: 2026-12-07
 - Fonte: pacote oficial `ORAKION_ORAK_Pacote.zip` (preservado intacto em `docs/design/orak/pacote/`,
   SHA256SUMS conferido) e `COMANDO_CLAUDE.md`.
@@ -49,14 +50,32 @@ protótipo PySide6 (`implementacao/orak_widget.py`) explicitamente "não homolog
    - 30 FPS em repouso e durante a inferência;
    - parado quando oculto, minimizado, desativado ou em movimento reduzido já acomodado.
 
+8. **Gesto de apontar (GUIDING).** No conceito aprovado, o gesto é a aba lateral do manto erguida como manga.
+   - **Camadas:** `scripts/orak_build_pose.py` recorta essa aba da própria arte, pela borda real e pela linha
+     laranja interna. O lado do corpo que fica exposto é preenchido por interpolação harmônica com a nova
+     silhueta do manto pendente.
+   - **Movimento:** em tempo de execução, a aba recebe uma transformação afim de triângulo (`orak/pose.py`).
+     O ombro fica fixo sob a gola, a ponta sobe até a direção do alvo e a bainha pende de volta ao corpo, como
+     um manto sobre um braço estendido.
+   - **Ordem de desenho:** a manga passa sob a gola e o anel.
+   - **Direção:** aponta para o painel de ajuda ao abrir e para o controle destacado em "Mostrar na tela". A
+     elevação vai de −6° a 24°, limite em que a ponta não cruza o anel. Para alvos à direita, usa a aba do
+     outro lado.
+   - **Tempo:** ergue em 0,42 s e baixa em 0,34 s. Com movimento reduzido, a pose aparece sem animação; no
+     modo recolhido, não há gesto.
+   - **Continuidade:** os primeiros 8% do gesto interpolam a arte original e a pose em alfa pré-multiplicado.
+     Com progresso 0, o resultado é a arte aprovada pixel a pixel (há teste).
+   - **Fidelidade:** não há sprite inventado. Todo pixel da manga vem da aba original.
+
 ## Consequências
-- Medição real em Xvfb, num núcleo: ligado em repouso 5,6% de CPU; desligado 1,3%; cursor em movimento
-  8,5% contra 3,5%; RSS do processo ~116 MiB (`docs/reports/orak/custo_cpu_ram.json`).
+- Medição real em Xvfb, num núcleo, já com o gesto:
+  - ligado em repouso: 6,2% de CPU; desligado: 1,5%;
+  - cursor em movimento: 9,7% contra 4,0%;
+  - RSS do processo: ~120 MiB (`docs/reports/orak/custo_cpu_ram.json`).
 - Os ~4 pontos percentuais em repouso vêm de manter 30 FPS para a flutuação de 1,5 px e a piscada. Baixar o
   repouso para 15 FPS reduziria esse custo, mas sai da faixa de 30–60 FPS do comando. Fica como proposta para
   decisão do proprietário; enquanto isso, "Movimento reduzido" zera o custo em repouso.
 - Pendências:
   - validação no Windows (DPI real, Narrador e foco);
   - aprovação visual do proprietário;
-  - logo oficial (o marcador "ORAKION" continua provisório);
-  - pose de "apontar", que não veio no pacote como sprite e não foi inventada.
+  - o logo oficial foi recebido e integrado (ADR-0010).

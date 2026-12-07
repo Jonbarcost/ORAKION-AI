@@ -158,3 +158,77 @@ def test_ui_settings_roundtrip_and_clamp(tmp_path):
     assert UiSettings.load(p).orak_height == 112
     p.write_text("corrompido")
     assert UiSettings.load(p).orak_height == 88
+
+
+# ------------------------------------------------------------------ gesto de apontar (GUIDING)
+def test_pose_starts_identical_to_art_and_aims_where_asked():
+    from orakion.command.orak import pose
+
+    for side in ("esq", "dir"):
+        src, dst = pose.triangles(side, 0.0, 14.0)
+        pairs = [(a, b) for p, q in zip(src, dst, strict=True) for a, b in zip(p, q, strict=True)]
+        assert all(math.isclose(a, b, abs_tol=1e-9) for a, b in pairs)
+        for elev in (pose.ELEV_MIN, 0.0, 14.0, pose.ELEV_MAX):
+            src, dst = pose.triangles(side, 1.0, elev)
+            px, py = pose.meta()[side]["pivo"]
+            tx, ty = dst[2]
+            got = math.degrees(math.atan2(-(ty - py), (px - tx) if side == "esq" else (tx - px)))
+            assert math.isclose(got, elev, abs_tol=1e-6)
+            assert dst[0] == src[0]  # ombro fixo sob a gola
+            a, b, c, d, e, f = pose.affine(src, dst)
+            for (x, y), (u, v) in zip(src, dst, strict=True):
+                assert math.isclose(a * x + c * y + e, u, abs_tol=1e-6)
+                assert math.isclose(b * x + d * y + f, v, abs_tol=1e-6)
+
+
+def test_pose_stays_inside_margin_and_below_head_ring():
+    from orakion.command.orak import pose
+    from orakion.command.orak.widget import ART_W, SIDE_MARGIN
+
+    for side in ("esq", "dir"):
+        for k in range(11):
+            for elev in (pose.ELEV_MIN, 6.0, pose.ELEV_MAX):
+                _, dst = pose.triangles(side, k / 10, elev)
+                tx, ty = dst[2]
+                assert -SIDE_MARGIN + 3 <= tx <= ART_W + SIDE_MARGIN - 3
+                # a ponta nunca invade o anel da cabeça (centro (144,148), raio externo ~137)
+                assert math.hypot(tx - 144, ty - 148) > 137
+
+
+def test_pose_aim_and_animation():
+    from orakion.command.orak import pose
+
+    assert pose.aim((100, 100), None) == ("esq", pose.ELEV_DEFAULT)
+    assert pose.aim((100, 100), (0, 100))[0] == "esq"
+    assert pose.aim((100, 100), (300, 90))[0] == "dir"
+    assert pose.aim((100, 100), (90, -1000))[1] == pose.ELEV_MAX  # alvo quase vertical: limitado
+    an = pose.PoseAnimator()
+    an.set_goal(True, "esq", 10)
+    t = 0.0
+    while an.progress < 1.0 and t < 2:
+        an.step(1 / 60)
+        t += 1 / 60
+    assert math.isclose(t, pose.RAISE_S, abs_tol=0.03)
+    an.set_goal(True, "dir", 5)  # troca de lado: baixa primeiro
+    for _ in range(int(pose.LOWER_S * 60) + 2):
+        an.step(1 / 60)
+    assert an.progress <= 0.05 or an.side == "dir"
+    for _ in range(60):
+        an.step(1 / 60)
+    assert an.side == "dir" and an.progress == 1.0 and not an.animating or abs(an.elev - 5) < 0.1
+    an.set_goal(False)
+    an.step(0, instant=True)
+    assert an.progress == 0.0
+
+
+def test_official_logo_vectorization_fidelity_record():
+    import json
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[2]
+    rep = json.loads((root / "src/orakion/command/assets/brand/extracao.json").read_text(encoding="utf-8"))
+    f = rep["fidelidade"]
+    assert f["anel_iou"] >= 0.98 and f["ponto_iou"] >= 0.98 and f["wordmark_iou"] >= 0.99
+    assert rep["anel"]["desvio_borda_px"][0] < 1 and rep["anel"]["desvio_borda_px"][1] < 1  # círculos reais
+    svg = (root / "src/orakion/command/assets/brand/orakion_simbolo.svg").read_text(encoding="utf-8")
+    assert rep["cores"]["marfim"] in svg and rep["cores"]["vermelho"] in svg

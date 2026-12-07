@@ -79,12 +79,14 @@ shot("01-idle", "IDLE")
 look_at(win.nav.viewport(), 60, 80)
 shot("02-idle-olhando-navegacao", "IDLE · olhar à esquerda", crop=True)
 win.open_help()
-shot("03-guiding-ajuda", "GUIDING")
+pump(700)  # gesto de apontar concluído (0,42 s)
+shot("03-guiding-ajuda", "GUIDING · aponta o painel")
 lst = win.help_panel.list
 row = next(i for i in range(lst.count()) if lst.item(i).data(Qt.ItemDataRole.UserRole).id == "cancelar")
 lst.setCurrentRow(row)
 win.help_panel.btn_show.click()
-shot("04-guiding-destaque", "GUIDING · destaque", crop=False)
+pump(700)
+shot("04-guiding-destaque", "GUIDING · aponta o controle")
 win.help_panel.close_panel()
 win.overlay.clear()
 look_at(view, view.width() // 2, 200)
@@ -115,6 +117,29 @@ win.apply_ui(orak_enabled=False)
 shot("11-desativado", "DISABLED", crop=False)
 win.apply_ui(orak_enabled=True)
 win.show_page("chat")
+
+# sequência do gesto (progresso 0 → 1), ORAK isolado em escala ampliada
+from orakion.command.orak.widget import OrakWidget  # noqa: E402
+
+seq_w = OrakWidget(height=112, reduced_motion=True)
+seq_w.machine.set_guiding(True)
+seq = []
+for prog in (0.0, 0.25, 0.5, 0.75, 1.0):
+    seq_w.pose.side, seq_w.pose.elev, seq_w.pose.progress = "esq", 14.0, prog
+    seq.append((f"{int(prog * 100)}%", seq_w.grab()))
+gs = QPixmap(len(seq) * 280, 360)
+gs.fill(QColor(theme.NAVY))
+gp = QPainter(gs)
+gp.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+gp.setFont(QFont())
+for i, (label, pm) in enumerate(seq):
+    w_, h_ = pm.width() / pm.devicePixelRatio(), pm.height() / pm.devicePixelRatio()
+    kk = min(260 / w_, 300 / h_)
+    gp.drawPixmap(QRectF(i * 280 + (280 - w_ * kk) / 2, 10, w_ * kk, h_ * kk), pm, QRectF(pm.rect()))
+    gp.setPen(QColor(theme.IVORY))
+    gp.drawText(QRectF(i * 280, 320, 280, 30), Qt.AlignmentFlag.AlignCenter, label)
+gp.end()
+gs.save(str(out / "12-gesto-apontar-sequencia.png"))
 
 # prancha: recortes do ORAK (escala real × 3) lado a lado
 dpr = win.devicePixelRatioF()

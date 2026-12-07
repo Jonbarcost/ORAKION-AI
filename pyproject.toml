@@ -34,7 +34,7 @@ orakion-command = "orakion.command.app:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-orakion = ["storage/migrations/*.sql", "command/assets/*", "command/assets/orak/*.png"]
+orakion = ["storage/migrations/*.sql", "command/assets/*", "command/assets/orak/*.png", "command/assets/brand/*.svg"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

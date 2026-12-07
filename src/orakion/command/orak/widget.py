@@ -15,9 +15,10 @@ import math
 from importlib import resources
 
 from PySide6.QtCore import QElapsedTimer, QEvent, QPointF, QRectF, Qt, QTimer, Signal
-from PySide6.QtGui import QAction, QColor, QPainter, QPainterPath, QPen, QPixmap, QRadialGradient
+from PySide6.QtGui import QAction, QColor, QImage, QPainter, QPainterPath, QPen, QPixmap, QRadialGradient, QTransform
 from PySide6.QtWidgets import QApplication, QMenu, QWidget
 
+from orakion.command.orak import pose
 from orakion.command.orak.gaze import smooth, target_offset
 from orakion.command.orak.state import LABELS, OrakState, OrakStateMachine, Snapshot
 
@@ -26,6 +27,8 @@ EYE_L, EYE_R, EYE_Y = 107.0, 182.0, 148.0
 FACE = QPointF((EYE_L + EYE_R) / 2, EYE_Y)
 EMBLEM = QPointF(143.0, 289.0)
 HEAD_RECT = QRectF(0, 0, ART_W, 252)  # modo recolhido: só a cabeça
+CROSSFADE = 0.08  # fração inicial do gesto com transição cruzada da arte original
+SIDE_MARGIN = 26.0  # pixels da arte de cada lado: espaço para a manga ao apontar
 ACCENT = QColor("#FF4E37")
 CORE = QColor("#FFB08A")
 HOT = QColor("#FFE6D2")
@@ -130,6 +133,9 @@ class OrakWidget(QWidget):
         self.machine.listeners.append(self._on_state)
         self._snap: Snapshot = self.machine.snapshot()
         self._base = _asset("orak_base_refinada.png")
+        self._pose_px = {k: _asset(f"orak_pose_{k}.png") for k in
+                         ("corpo_esq", "corpo_dir", "aba_esq", "aba_dir", "gola", "cabeca")}
+        self.pose = pose.PoseAnimator()
         self._layers = {"calm": _asset("orak_olhos.png")}
         for k in ("helpful", "processing", "observing", "warning"):
             self._layers[k] = _expression_layer(k)
@@ -168,6 +174,8 @@ class OrakWidget(QWidget):
 
     def set_collapsed(self, on: bool) -> None:
         self.collapsed = bool(on)
+        self.pose.set_goal(False)
+        self.pose.step(1.0, instant=True)
         self._apply_size()
         self.settings_changed.emit({"orak_collapsed": self.collapsed})
 
@@ -183,7 +191,7 @@ class OrakWidget(QWidget):
             w = round(h * ART_W / HEAD_RECT.height()) + 4
         else:
             h = self._height
-            w = round(h * ART_W / ART_H) + 8
+            w = round(h * (ART_W + 2 * SIDE_MARGIN) / ART_H) + 8
         self.setFixedSize(w, h + 6)
         self._cache.clear()
         self.update()
@@ -197,6 +205,7 @@ class OrakWidget(QWidget):
     def _on_state(self, snap: Snapshot) -> None:
         if snap.state != self._snap.state:
             self._state_since = self._now()
+        self.pose.set_goal(snap.state == OrakState.GUIDING and not self.collapsed)
         self._snap = snap
         self._update_a11y()
         self._kick()
@@ -277,6 +286,7 @@ class OrakWidget(QWidget):
         if not self.isVisible() or self._snap.state == OrakState.DISABLED or self.window().isMinimized():
             return 0
         moving = abs(self._look[0] - self._target[0]) + abs(self._look[1] - self._target[1]) > 0.02
+        moving = moving or self.pose.animating
         if self.reduced_motion:
             return FPS_ACTIVE if moving else 0  # sem flutuação/piscada: só acomoda o olhar e para
         if moving:
@@ -299,6 +309,7 @@ class OrakWidget(QWidget):
         dt = (now_ms - self._last_ms) / 1000.0
         self._last_ms = now_ms
         self._look = smooth(self._look, self._target, dt)
+        self.pose.step(dt, instant=self.reduced_motion)
         self.machine.tick()  # expira SUCCESS/WARNING
         self.frames += 1
         self.update()
@@ -317,10 +328,10 @@ class OrakWidget(QWidget):
 
     # ------------------------------------------------------------------ desenho
     def _layout(self) -> tuple[float, float, float]:
-        src = HEAD_RECT if self.collapsed else QRectF(0, 0, ART_W, ART_H)
+        src = HEAD_RECT if self.collapsed else QRectF(-SIDE_MARGIN, 0, ART_W + 2 * SIDE_MARGIN, ART_H)
         avail_h = self.height() - 6
         s = min((self.width() - 4) / src.width(), avail_h / src.height())
-        ox = (self.width() - src.width() * s) / 2
+        ox = (self.width() - src.width() * s) / 2 - src.x() * s
         oy = 3 + (avail_h - src.height() * s) / 2
         return s, ox, oy
 
@@ -329,8 +340,11 @@ class OrakWidget(QWidget):
         ck = (key, round(s, 4), dpr, self.collapsed)
         hit = self._cache.get(ck)
         if hit is None:
-            hit = pm.scaled(max(1, round(ART_W * s * dpr)), max(1, round(ART_H * s * dpr)),
-                            Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
+            # alfa pré-multiplicado: a interpolação não "vaza" a cor de pixels transparentes nas bordas
+            img = pm.toImage().convertToFormat(QImage.Format.Format_ARGB32_Premultiplied)
+            img = img.scaled(max(1, round(ART_W * s * dpr)), max(1, round(ART_H * s * dpr)),
+                             Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
+            hit = QPixmap.fromImage(img)
             hit.setDevicePixelRatio(dpr)
             self._cache[ck] = hit
         return hit
@@ -354,7 +368,10 @@ class OrakWidget(QWidget):
             p.translate(-pivot)
         if self._snap.state == OrakState.DISABLED:
             p.setOpacity(0.45)
-        p.drawPixmap(0, 0, self._scaled("base", self._base, s))
+        if self.pose.progress > 0 and not self.collapsed:
+            self._paint_pose(p, s, t, motion)
+        else:
+            p.drawPixmap(0, 0, self._scaled("base", self._base, s))
         self._paint_effects(p, s, t, motion)
         # olhos: camada independente, deslocada em pixels da arte
         kind = EXPRESSION[self._snap.state]
@@ -377,6 +394,72 @@ class OrakWidget(QWidget):
             p.setBrush(Qt.BrushStyle.NoBrush)
             p.drawRoundedRect(QRectF(0.5, 0.5, self.width() - 1, self.height() - 1), 6, 6)
         p.end()
+
+    def _paint_pose(self, p: QPainter, s: float, t: float, motion: bool) -> None:
+        if self.pose.progress >= CROSSFADE:
+            self._paint_pose_layers(p, s, t, motion)
+            return
+        # início/fim do gesto: interpolação linear (alfa pré-multiplicado) entre a arte original e a pose.
+        # Com progresso 0 o resultado é exatamente a arte aprovada.
+        k = self.pose.progress / CROSSFADE
+        dpr = self.devicePixelRatioF()
+        m = SIDE_MARGIN * s
+        fmt = QImage.Format.Format_ARGB32_Premultiplied
+        buf = QImage(round((ART_W * s + 2 * m) * dpr), round(ART_H * s * dpr), fmt)
+        buf.setDevicePixelRatio(dpr)
+        buf.fill(Qt.GlobalColor.transparent)
+        q = QPainter(buf)
+        q.setRenderHints(p.renderHints())
+        q.translate(m, 0)
+        q.setCompositionMode(QPainter.CompositionMode.CompositionMode_Plus)
+        q.setOpacity(1 - k)
+        q.drawPixmap(0, 0, self._scaled("base", self._base, s))
+        layer = QImage(buf.size(), fmt)
+        layer.setDevicePixelRatio(dpr)
+        layer.fill(Qt.GlobalColor.transparent)
+        lp = QPainter(layer)
+        lp.setRenderHints(p.renderHints())
+        lp.translate(m, 0)
+        self._paint_pose_layers(lp, s, t, motion)
+        lp.end()
+        q.setOpacity(k)
+        q.translate(-m, 0)
+        q.drawImage(0, 0, layer)
+        q.end()
+        p.drawImage(QPointF(-m, 0), buf)
+
+    def _paint_pose_layers(self, p: QPainter, s: float, t: float, motion: bool) -> None:
+        """Corpo sem a aba + aba sob transformação afim + gola + cabeça (a manga passa sob a gola e o anel)."""
+        side = self.pose.side
+        elev = self.pose.elev + (0.6 * math.sin(t * 5.0) if motion and self.pose.progress >= 1.0 else 0.0)
+        src, dst = pose.triangles(side, self.pose.progress, elev)
+        a, b, c, d, ex, fy = pose.affine(src, dst)
+        p.drawPixmap(0, 0, self._scaled(f"corpo_{side}", self._pose_px[f"corpo_{side}"], s))
+        p.save()
+        # afim conjugado à escala: a textura pré-escalada (nítida) recebe só rotação/cisalhamento leves
+        p.setTransform(QTransform(a, b, c, d, ex * s, fy * s), True)
+        p.drawPixmap(0, 0, self._scaled(f"aba_{side}", self._pose_px[f"aba_{side}"], s))
+        p.restore()
+        p.drawPixmap(0, 0, self._scaled("gola", self._pose_px["gola"], s))
+        p.drawPixmap(0, 0, self._scaled("cabeca", self._pose_px["cabeca"], s))
+
+
+    # ------------------------------------------------------------------ gesto de apontar
+    def shoulder_global(self, side: str = "esq") -> QPointF:
+        s, ox, oy = self._layout()
+        px, py = pose.meta()[side]["pivo"]
+        return QPointF(self.mapToGlobal(QPointF(ox + px * s, oy + py * s).toPoint()))
+
+    def point_at(self, target_global: QPointF | None) -> None:
+        """Direciona o gesto para um ponto de tela (alvo destacado ou painel). Não move nem clica em nada."""
+        sh = self.shoulder_global("esq")
+        side, elev = pose.aim((sh.x(), sh.y()), None if target_global is None else
+                              (target_global.x(), target_global.y()))
+        if side == "dir":
+            sh = self.shoulder_global("dir")
+            side, elev = pose.aim((sh.x(), sh.y()), (target_global.x(), target_global.y()))
+        self.pose.set_goal(self._snap.state == OrakState.GUIDING and not self.collapsed, side, elev)
+        self._kick()
 
     def _blinking(self, t: float) -> bool:
         if t >= self._next_blink + 0.14:

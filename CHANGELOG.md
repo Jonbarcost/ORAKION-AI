@@ -14,6 +14,10 @@
   - Recolher, movimento reduzido e ocultar.
   - Capturas, vídeo com cursor real em Xvfb e medição de CPU em `docs/reports/2026-12-07-orak.md`.
   - Aprovação visual do proprietário e validação no Windows pendentes.
+- Logo oficial ORAKION (ADR-0010): vetorizado por medição a partir do PNG do proprietário (IoU ≥ 0,989), na
+  barra lateral, como marca d'água da tela inicial e como ícone da janela; o marcador provisório foi removido.
+- ORAK: gesto de apontar em GUIDING. A aba do manto da arte aprovada vira uma manga erguida (afim de
+  triângulo) e aponta para o painel ou para o controle destacado.
 - Interface: páginas Memória, Conhecimento e Configurações; tokens de tema ORAKION COMMAND (`command/theme.py`).
 - Manifesto v2, planejador CPU/GPU/híbrido, pool de modelos (LRU, RAM/VRAM), classificador de tarefas
   (ADR-0007); `orakion models plan|profile|attach-eval|decide`, `orakion route`.
