@@ -71,7 +71,7 @@ def run(binary: str, model: str, threads: int) -> dict:
             return {"error": "motor não ficou pronto em 900 s"}
         load_s = time.monotonic() - t0
         t1 = time.monotonic()
-        r = httpx.post(f"http://127.0.0.1:{port}/v1/chat/completions", timeout=900, json={
+        r = httpx.post(f"http://127.0.0.1:{port}/v1/chat/completions", timeout=1200, json={
             "messages": [{"role": "user", "content": PROMPT}], "max_tokens": 160,
             "chat_template_kwargs": {"reasoning_effort": "low"}})
         total_s = time.monotonic() - t1
@@ -110,10 +110,14 @@ def main() -> None:
         res = {"pressure_gib": gib, "mem_before": before, **run(a.binary, a.model, a.threads)}
         print(res, flush=True)
         results.append(res)
+        save(a, results)  # grava a cada cenário: uma interrupção não perde o que já foi medido
         if h:
             stop.set()
             h.join(60)
         time.sleep(3)
+
+
+def save(a, results: list) -> None:
     Path(a.out).write_text(json.dumps({"model": Path(a.model).name, "threads": a.threads, "prompt": PROMPT,
                                        "host": "container Linux 4 vCPU / 15,7 GiB, sem GPU, sem swap",
                                        "results": results}, ensure_ascii=False, indent=2), encoding="utf-8")
