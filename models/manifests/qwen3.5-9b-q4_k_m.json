@@ -75,6 +75,38 @@
         }
       },
       {
+        "label": "qwen3.5-9b-q4km-thinking-on-direct-failures",
+        "lab_version": "lab-v1",
+        "scenario_sha256": "20343fb35539ba4ad7ced7d375e4d26504f23b0700a73837d3b94dfd0c9e4cd1",
+        "grader_version": "1.1",
+        "split": "dev",
+        "thinking": true,
+        "effort": "medium",
+        "subset": true,
+        "run_at": "2026-12-07T18:28:34.563Z",
+        "passed": 2,
+        "total": 3,
+        "pass_rate": 0.667,
+        "wilson95": [
+          0.208,
+          0.939
+        ],
+        "by_category": {
+          "investigacao": 1.0,
+          "linguagem": 1.0,
+          "recuperacao": 0.0
+        },
+        "gen_tps_mean": 3.63,
+        "latency_p50_s": 415.6,
+        "peak_rss_gib": 10.26,
+        "hardware": {
+          "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+          "cores": 4,
+          "ram_gib": 15.71,
+          "gpus": []
+        }
+      },
+      {
         "label": "qwen3.5-9b-q4km-direct",
         "lab_version": "lab-v1",
         "scenario_sha256": "20343fb35539ba4ad7ced7d375e4d26504f23b0700a73837d3b94dfd0c9e4cd1",

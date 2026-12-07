@@ -2,11 +2,19 @@
 
 ## [0.2.0.dev0] — 2026-12-07 (experimental, não homologado)
 ### Mudado
+- Roteador: a qualidade vem só de execuções dev completas; um subconjunto (por exemplo, só as falhas) não conta.
+- Aprovação de modelo: exige dev e holdout **completos**.
 - Atalhos Ctrl+Enter/Esc da conversa só valem com o foco nela (evita ambiguidade com o Esc do painel do ORAK).
 - Direcionamento Professional (ADR-0006): Qwen2.5-1.5B passa a referência de engenharia, Lite e contingência.
 - Roteador reescrito: qualidade medida no LAB × viabilidade de memória, decisão explicada (evento `route`).
 - Modos com orçamentos separados para respostas com raciocínio.
+### Corrigido
+- Empacotamento: `orak_pose.json` e `extracao.json` incluídos no package-data.
 ### Adicionado
+- Elevação Professional: avaliações reais no LAB (dev e holdout) de gpt-oss-20b, Qwen3.5-9B e Qwen3-14B,
+  anexadas aos manifestos (`scripts/lab_attach_manifests.py`), sem nenhuma aprovação.
+  - Inclui a reprodução das falhas do 1.5B, o raciocínio nas falhas do modo direto e a sonda de visão.
+  - Relatório: `docs/reports/2026-12-07-elevacao-professional.md`.
 - ORAK (ADR-0009): guia visual nativo do ORAKION COMMAND com a arte aprovada.
   - Olhos acompanham o cursor só por eventos Qt da própria janela.
   - Estados ligados aos eventos reais do Core.

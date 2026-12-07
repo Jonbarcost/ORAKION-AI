@@ -26,3 +26,6 @@ planejador frente a medições reais em GPU.
 expressões procedurais), a amplitude do olhar (14×8 px de arte) e o custo de 30 FPS em repouso.
 (5) Gesto de apontar (`orak/pose.py`, `scripts/orak_build_pose.py`) e vetorização do logo (ADR-0010):
 conferir a fidelidade visual com o proprietário; substituir pela versão vetorial original do logo, se existir.
+(6) Elevação Professional (`docs/reports/2026-12-07-elevacao-professional.md`): conferir a classificação
+"real" ou "avaliador" de cada falha e os candidatos à revisão 1.2 dos avaliadores; conferir a regra de que
+execuções parciais não contam para a qualidade nem para a aprovação.
