@@ -7,7 +7,10 @@ permanece PENDENTE (estação de desenvolvimento sem GPU) — ver docs/reports.
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass, field
+
+import psutil
 
 GIB = 1024**3
 KV_BYTES = {"f16": 2.0, "q8_0": 1.0625, "q4_0": 0.5625}
@@ -122,3 +125,12 @@ def plan_launch(weights_bytes: int, meta: dict, budget: HardwareBudget, ctx_size
     return LaunchPlan(False, "none", min_ctx, "q8_0", weights_gib=round(weights, 2),
                       reason=f"Não cabe: requer ~{last:.1f} GiB de RAM (disponível {ram:.1f} GiB após reserva) e "
                              f"VRAM livre {max(vram, 0):.1f} GiB. Use GPU, mais RAM ou um modelo menor.")
+
+
+def ram_available_gib() -> float:
+    """RAM disponível agora. ORAKION_RAM_AVAILABLE_GIB fixa o valor (testes herméticos e simulação de perfis
+    de hardware: permite verificar o roteamento de uma máquina menor sem trocá-la)."""
+    env = os.environ.get("ORAKION_RAM_AVAILABLE_GIB")
+    if env:
+        return float(env)
+    return psutil.virtual_memory().available / 1024**3

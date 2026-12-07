@@ -29,13 +29,31 @@ Classificação: **Planejada · Em Desenvolvimento · Implementada · Testada ·
 | Pacote experimental | Em Desenvolvimento (lock offline testado; bundle não assinado) |
 | Backends CUDA/Vulkan | Bloqueada (sem GPU na estação) |
 | Windows | Bloqueada (sem estação Windows) |
-| Modelo 7–8B avaliado | Planejada |
+| Modelo 7–8B avaliado | Substituída pela elevação Professional (abaixo) |
+
+## Elevação Professional (determinação de 2026-12-07)
+| Item | Status |
+|---|---|
+| Manifesto v2 (família, nível, papéis, metadados de arquitetura, avaliação) | Testada |
+| Planejador de recursos CPU/GPU/híbrido (KV, contexto, MoE `--n-cpu-moe`) | Testada (unidade); GPU/híbrido **Bloqueada** para prova real (sem GPU) |
+| Pool de modelos com LRU e orçamento RAM/VRAM | Testada (unidade); 2 residentes reais não medidos |
+| Classificador de tarefas e roteamento por qualidade LAB | Testada (unidade) |
+| Raciocínio (Qwen3/3.5 `enable_thinking`, gpt-oss `reasoning_effort`) | Testada (motor real, LAB) |
+| Chamada de ferramentas no motor (somente avaliação; execução = F4) | Testada (LAB, motor real) |
+| Visão (Qwen3.5-9B + mmproj) | Em Desenvolvimento (planejador/import prontos; avaliação visual pendente) |
+| gpt-oss-20b MXFP4 | Em avaliação (LAB dev) |
+| Qwen3-14B Q4_K_M | Em avaliação (LAB dev); Q5_K_M/Q6_K pendentes; Q8_0 **Bloqueada** (RAM) |
+| Qwen3.5-9B Q4_K_M | Em avaliação (LAB dev) |
+| Qwen3.5-27B, Qwen3-32B, Qwen3-30B-A3B | **Bloqueada (hardware)** — manifestos e procedimento prontos |
+| Qwen4-35B-A3B, Qwen3.8-27B, Gemma 4 26B-A4B/31B, gpt-oss-120b | **Bloqueada (hardware)** — investigação registrada |
+| Aprovação de qualquer modelo | Planejada — exige LAB dev+holdout e decisão humana (imposto no código) |
+| ORAKION LAB rumo a 2.000 cenários | Em Desenvolvimento: 445 (v1 85 autorais congelados + v2 360 paramétricos) |
 
 ## F2–F9
 | Fase | Escopo | Status |
 |---|---|---|
 | F2 Interface ORAKION COMMAND | ativos oficiais, sessões, anexos, configurações, modelos, métricas, acessibilidade | Bloqueada parcialmente (ativos oficiais não recebidos); demais Planejada |
-| F3 Memória e RAG | ingestão, FTS5+vetorial, citações, memória com escopos, exclusão, backup | Planejada |
+| F3 Memória e RAG | memória com escopos/versões/esquecimento real, ingestão texto/Markdown, FTS5 BM25, citações verificadas | **Em Desenvolvimento** — 1º incremento Testado (unidade/contrato); vetorial, PDF/DOCX e extração automática de memórias Planejadas |
 | F4 Ferramentas e agentes | Guardian de execução, sandbox, aprovações, Coordinator/Engineer/Analyst/Auditor | Planejada |
 | F5 Multimodalidade | OCR, visão, whisper.cpp, TTS, documentos | Planejada |
 | F6 Workspace e automação | scheduler persistente, checkpoints, curadoria | Planejada |

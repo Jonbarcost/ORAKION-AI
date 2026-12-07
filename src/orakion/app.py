@@ -21,7 +21,7 @@ from orakion.hardware.detect import default_threads, detect
 from orakion.hardware.profiles import SYSTEM_RESERVE_GIB
 from orakion.inference.base import CancelToken, ChatEngine, ChatMessage, GenerationParams, StreamEvent
 from orakion.inference.llamacpp import LlamaServerEngine
-from orakion.inference.planner import HardwareBudget
+from orakion.inference.planner import HardwareBudget, ram_available_gib
 from orakion.inference.pool import ModelPool
 from orakion.knowledge.store import KnowledgeStore
 from orakion.memory.store import MemoryStore
@@ -87,7 +87,7 @@ class EngineFacade:
 def hardware_budget(binary_has_gpu: bool) -> HardwareBudget:
     hw = detect()
     vram = [round((g.vram_total_gib or 0) * 0.9, 2) for g in hw.gpus if g.vram_total_gib] if binary_has_gpu else []
-    return HardwareBudget(ram_available_gib=psutil.virtual_memory().available / 1024**3, vram_free_gib=vram,
+    return HardwareBudget(ram_available_gib=ram_available_gib(), vram_free_gib=vram,
                           gpu_backend="gpu" if vram else None)
 
 

@@ -17,5 +17,8 @@
 - Diferenciar teste unitário, integração simulada (dupla de teste) e prova operacional real.
 
 ## Pendente de Revisão Independente
-O incremento 0.1.0.dev0 foi implementado e autotestado pelo mesmo agente. **Revisão independente
-(Codex/humano) ainda não realizada** — requisito antes de promover a versão.
+Os incrementos 0.1.0.dev0 e 0.2.0.dev0 foram implementados e autotestados pelo mesmo agente. **Revisão
+independente (Codex/humano) ainda não realizada** — requisito antes de promover a versão. Pontos que pedem
+olhar independente em 0.2.0.dev0: (1) as 3 correções de avaliadores do LAB v1 (rev 1.1) feitas após observar
+respostas do gpt-oss-20b; (2) limiares do classificador e da recuperação; (3) estimativas de memória do
+planejador frente a medições reais em GPU.

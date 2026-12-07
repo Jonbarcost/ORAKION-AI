@@ -14,12 +14,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-import psutil
-
 from orakion.core.classifier import TaskProfile
 from orakion.errors import InsufficientResources, NoModelAvailable
 from orakion.hardware.profiles import SYSTEM_RESERVE_GIB
-from orakion.inference.planner import HardwareBudget, LaunchPlan, plan_launch
+from orakion.inference.planner import HardwareBudget, LaunchPlan, plan_launch, ram_available_gib
 from orakion.inference.profiles import PROFILES
 from orakion.model_manager.catalog import ModelCatalog
 from orakion.model_manager.manifest import ModelManifest
@@ -46,7 +44,7 @@ class RouteDecision:
 
 def available_gib(loaded_bytes: int = 0) -> float:
     """Memória utilizável: disponível + o que já está carregado, menos reserva do sistema (compatibilidade)."""
-    return psutil.virtual_memory().available / 1024**3 + loaded_bytes / 1024**3 - SYSTEM_RESERVE_GIB
+    return ram_available_gib() + loaded_bytes / 1024**3 - SYSTEM_RESERVE_GIB
 
 
 def quality(m: ModelManifest, task_type: str, thinking: bool) -> tuple[float | None, str]:
@@ -74,7 +72,7 @@ def route(catalog: ModelCatalog, ctx_size: int, *, profile: TaskProfile | None =
     resident = resident or ({loaded_sha} if loaded_sha else set())
     if budget is None:
         free = ((avail_gib + SYSTEM_RESERVE_GIB) if avail_gib is not None
-                else psutil.virtual_memory().available / 1024**3)
+                else ram_available_gib())
         budget = HardwareBudget(ram_available_gib=free)
     models = catalog.ready_models()
     if not models:

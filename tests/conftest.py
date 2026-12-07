@@ -84,6 +84,8 @@ def make_gguf(path: Path, name: str = "tiny-test", n: int = 64) -> Path:
 def home(tmp_path, monkeypatch):
     monkeypatch.setenv("ORAKION_HOME", str(tmp_path / "home"))
     monkeypatch.delenv("ORAKION_LLAMA_SERVER", raising=False)
+    # orçamento de RAM fixo: o roteamento não pode depender da memória livre da máquina que roda os testes
+    monkeypatch.setenv("ORAKION_RAM_AVAILABLE_GIB", "32")
     return tmp_path / "home"
 
 
