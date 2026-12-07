@@ -1,0 +1,19 @@
+{
+  "version": "lab-v2-param",
+  "status": "Em Desenvolvimento",
+  "seed": 20261207,
+  "sha256": "47eb4b2047ce5bb069fa7addb17ecdb0f7c3cf0dd092f981860bf6f9b22b540e",
+  "total": 360,
+  "holdout": 72,
+  "families": {
+    "banda": 40,
+    "cftv-armazenamento": 40,
+    "codigo": 40,
+    "datas": 40,
+    "extracao-json": 40,
+    "formato-lista": 40,
+    "insuficiente": 40,
+    "poe-orcamento": 40,
+    "silogismo": 40
+  }
+}

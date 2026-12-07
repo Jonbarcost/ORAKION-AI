@@ -3,7 +3,10 @@
 Princípios: cada cenário é original e independente (nada de variações sintéticas repetidas);
 correção por verificadores determinísticos; split dev/holdout fixado aqui. O holdout não deve ser usado para
 ajustar prompts, roteamento ou parâmetros — apenas para a avaliação final de candidatos.
-Mudar um cenário exige incrementar a versão do conjunto (lab-v2), nunca editar após observar resultados.
+Regra de mudança: enunciados ficam congelados após a primeira execução oficial (novos enunciados → novo
+conjunto). Um AVALIADOR do split dev só pode ser corrigido quando reprova comprovadamente uma resposta correta;
+a correção é registrada em REVISIONS e todas as execuções anteriores são reavaliadas (scripts/lab_regrade.py).
+O holdout nunca é ajustado a partir de respostas observadas.
 """
 
 import hashlib

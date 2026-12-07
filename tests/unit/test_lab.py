@@ -60,3 +60,18 @@ def test_regrade_refuses_if_prompt_changed():
          "tool_calls": [], "checks": [], "latency_s": 1.0, "gen_tps": None, "prompt_sha256": "0" * 64}
     with pytest.raises(ValueError):
         regrade({"scenario_sha256": "x", "results": [r], **summarize([r])}, SCEN)
+
+
+def test_parametric_references_pass_their_own_graders():
+    """Autoconsistência do LAB v2 paramétrico: todo gabarito (resposta de referência) precisa ser aprovado."""
+    p = SCEN.with_name("lab-v2-param.jsonl")
+    sc = load_scenarios(p, "all")
+    assert len(sc) >= 360 and all("reference" in s for s in sc)
+    bad = []
+    for s in sc:
+        if s["family"] == "codigo" and int(s["id"][-3:]) >= 6:
+            continue  # executar 40 programas é lento; amostra 2 de cada função
+        res = [grade(c, s["reference"], []) for c in s["checks"]]
+        if not all(o.passed for o in res):
+            bad.append((s["id"], [o.detail for o in res]))
+    assert not bad, bad[:5]
