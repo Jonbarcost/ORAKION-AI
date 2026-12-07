@@ -1,0 +1,77 @@
+{
+  "prompt": "Um disco de RAID 5 falhou. O que NÃO fazer antes de trocar o disco e reconstruir? Cite dois cuidados.",
+  "model": "Qwen3.5-9B-Q4_K_M",
+  "answer": "Antes de trocar o disco e iniciar a reconstrução em um RAID 5, **não** realize as seguintes ações:\n\n1.  **Não remova o disco falho sem marcá-lo primeiro:** Certifique-se de que o controlador RAID reconheça o disco como \"Falho\" (Failed) ou \"Ausente\" (Absent) antes de retirá-lo físicamente. Removê-lo diretamente pode confundir o controlador, fazendo-o perder o estado do array e corrompendo os dados remanescentes.\n2.  **Não instale um disco de capacidade inferior ou tecnologia incompatível:** Evite usar um disco com capacidade menor que a do original substituído (o array falhará) ou uma tecnologia diferente (ex: trocar HDD por SSD) sem confirmar a compatibilidade com o controlador, pois isso pode impedir a reconstrução ou causar inconsistência de dados.",
+  "events": [
+    {
+      "type": "task",
+      "task_id": "tsk_0a799b7f89d84c77894a63f84fc47bc7",
+      "session_id": "ses_5ad8f9d441e64de983c27d134183f1c7",
+      "correlation_id": "cor_520907a0d1514f68b011c5b757b0b1fb",
+      "mode": "equilibrado"
+    },
+    {
+      "type": "route",
+      "model": "Qwen3.5-9B-Q4_K_M",
+      "reason": "tarefa=general/low; modelo=Qwen3.5-9B-Q4_K_M (LAB qwen3.5-9b-q4km-direct linguagem=0.9); execução=cpu; raciocínio=sim",
+      "thinking": true,
+      "device": "cpu",
+      "governance": "experimental"
+    },
+    {
+      "type": "status",
+      "text": "Carregando modelo Qwen3.5-9B-Q4_K_M (cpu)…"
+    },
+    {
+      "type": "notice",
+      "kind": "summarized",
+      "text": "Raciocínio interrompido por exceder o orçamento (tempo); a resposta abaixo foi gerada de forma resumida, sem a análise completa."
+    },
+    {
+      "type": "done",
+      "status": "succeeded",
+      "task_id": "tsk_0a799b7f89d84c77894a63f84fc47bc7",
+      "message_id": "msg_f118ab3e59174af2b91702163e0f1759",
+      "metrics": {
+        "model_id": "mdl_3b65d12fb42c47969f07c778ca73f1b0",
+        "model_name": "Qwen3.5-9B-Q4_K_M",
+        "model_sha256": "03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8",
+        "fallback": false,
+        "engine": "llama.cpp/llama-server",
+        "engine_version": "version: 1.1.1-dev (build 1, commit 90cbf22)",
+        "orakion_version": "0.3.0.dev0",
+        "mode": "equilibrado",
+        "max_tokens": 4096,
+        "temperature": 0.6,
+        "ttft_ms": 261385.9,
+        "total_ms": 336903.8,
+        "prompt_tokens": 798,
+        "completion_tokens": 189,
+        "tokens_per_s": 2.49,
+        "prompt_tokens_per_s": 34.02,
+        "finish_reason": "stop",
+        "thinking": true,
+        "reasoning_chars": 2972,
+        "task_type": "general",
+        "complexity": "low",
+        "route": "tarefa=general/low; modelo=Qwen3.5-9B-Q4_K_M (LAB qwen3.5-9b-q4km-direct linguagem=0.9); execução=cpu; raciocínio=sim",
+        "device": "cpu",
+        "ctx_size": 8192,
+        "reasoning_budget": {
+          "total_tokens": 4096,
+          "reasoning_tokens": 3328,
+          "answer_reserve": 768,
+          "reasoning_time_s": 240.0,
+          "total_time_s": 1200
+        },
+        "reasoning_tokens": 849,
+        "reasoning_s": 336.9,
+        "reasoning_exceeded": "time",
+        "answer_mode": "resumida",
+        "passes": 2,
+        "summarized_reason": "time"
+      }
+    }
+  ],
+  "wall_s": 336.9
+}

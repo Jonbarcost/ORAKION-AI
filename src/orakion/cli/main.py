@@ -275,23 +275,58 @@ def cmd_memory(args) -> int:
     from orakion.storage.db import LOCAL_USER_ID as U
 
     ctx = _ctx(args)
+
+    def show(m):
+        extra = f" projeto={m['project']}" if m.get("project") else ""
+        print(f"{m['id']}  [{m['memory_type']}/{m['kind']} v{m['version']} {m['status']} {m['verification']}"
+              f"{extra}]  {m['content']}")
+
     try:
         c = args.memory_cmd
         if c == "add":
-            m = ctx.memory.remember(U, args.text, kind=args.kind, scope=args.scope, session_id=args.session)
-            print(f"Memorizado: {m['id']} [{m['kind']}/{m['scope']}]")
-        elif c in ("list", "search"):
-            rows = ctx.memory.list(U) if c == "list" else ctx.memory.search(U, args.query)
+            r = ctx.memory.teach(U, args.text, kind=args.kind, scope=args.scope, session_id=args.session,
+                                 memory_type=args.type, project=args.project, expires_at=args.expires)
+            print({"saved": "Memorizado", "known": "Já conhecido (não duplicado)", "corrected": "Corrigido",
+                   "pending": "Contradiz o registrado: ficou PENDENTE"}[r["action"]] + f": {r['memory']['id']}")
+            if r["assessment"]["match"]:
+                print(f"  relacionado: {r['assessment']['match']['id']} — {r['assessment']['match']['content']}")
+        elif c in ("list", "search", "pending"):
+            if c == "list":
+                rows = ctx.memory.list(U, include_inactive=args.all, memory_type=args.type)
+            elif c == "pending":
+                rows = ctx.memory.pending(U)
+            else:
+                rows = ctx.memory.search(U, args.query)
             for m in rows:
-                print(f"{m['id']}  [{m['kind']}/{m['scope']}]  {m['content']}")
+                show(m)
             if not rows:
                 print("Nenhuma memória.")
         elif c == "update":
             m = ctx.memory.update(args.id, U, args.text)
-            print(f"Atualizado: {m['id']} (substitui {args.id})")
+            print(f"Atualizado: {m['id']} (versão {m['version']}, substitui {args.id})")
         elif c == "forget":
             ctx.memory.forget(args.id, U)
             print(f"Esquecido (conteúdo apagado): {args.id}")
+        elif c == "approve":
+            show(ctx.memory.approve(args.id, U, verified=args.verified))
+        elif c == "reject":
+            show(ctx.memory.reject(args.id, U))
+        elif c == "outdated":
+            show(ctx.memory.mark_outdated(args.id, U))
+        elif c == "history":
+            for m in ctx.memory.history(args.id, U):
+                show(m)
+        elif c == "learn":
+            show(ctx.memory.record_experience(U, args.problem, args.solution, verified=args.verified,
+                                              evidence=args.evidence, project=args.project))
+        elif c == "export":
+            data = ctx.memory.export(U)
+            Path(args.file).write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+            print(f"{len(data['memories'])} memória(s) exportadas para {args.file}")
+        elif c == "import":
+            print(ctx.memory.import_(U, Path(args.file).read_text(encoding="utf-8")))
+        elif c == "stats":
+            print(json.dumps(ctx.memory.stats(U), ensure_ascii=False))
         return 0
     finally:
         ctx.close()
@@ -633,19 +668,40 @@ def build_parser() -> argparse.ArgumentParser:
     sx.add_argument("--output")
     s.set_defaults(fn=cmd_sessions)
 
-    mem = sub.add_parser("memory", help="Memória persistente (explícita, auditada)")
+    from orakion.memory.store import KINDS, MEMORY_TYPES
+
+    mem = sub.add_parser("memory", help="Memória permanente (tipos, curadoria, versões, exportação)")
     mems = mem.add_subparsers(dest="memory_cmd", required=True)
-    ma = mems.add_parser("add")
+    ma = mems.add_parser("add", help="ensinar (avalia: nova, conhecida, contradição, correção)")
     ma.add_argument("text")
-    ma.add_argument("--kind", default="fact", choices=["fact", "preference", "instruction", "note"])
+    ma.add_argument("--kind", default="fact", choices=list(KINDS))
+    ma.add_argument("--type", choices=list(MEMORY_TYPES))
+    ma.add_argument("--project")
+    ma.add_argument("--expires", help="validade (ISO-8601 UTC)")
     ma.add_argument("--scope", default="user", choices=["user", "workspace", "session"])
     ma.add_argument("--session")
-    mems.add_parser("list")
+    ml = mems.add_parser("list")
+    ml.add_argument("--all", action="store_true", help="incluir substituídas, pendentes, desatualizadas")
+    ml.add_argument("--type", choices=list(MEMORY_TYPES))
     mems.add_parser("search").add_argument("query")
+    mems.add_parser("pending", help="propostas aguardando curadoria")
     mu = mems.add_parser("update")
     mu.add_argument("id")
     mu.add_argument("text")
-    mems.add_parser("forget").add_argument("id")
+    for name in ("forget", "reject", "outdated", "history"):
+        mems.add_parser(name).add_argument("id")
+    mp = mems.add_parser("approve")
+    mp.add_argument("id")
+    mp.add_argument("--verified", action="store_true", help="resultado comprovado na prática")
+    mlearn = mems.add_parser("learn", help="aprendizado operacional: problema → solução")
+    mlearn.add_argument("problem")
+    mlearn.add_argument("solution")
+    mlearn.add_argument("--verified", action="store_true")
+    mlearn.add_argument("--evidence")
+    mlearn.add_argument("--project")
+    mems.add_parser("export").add_argument("file")
+    mems.add_parser("import").add_argument("file")
+    mems.add_parser("stats")
     mem.set_defaults(fn=cmd_memory)
 
     dc = sub.add_parser("docs", help="Base documental local (RAG com citações)")

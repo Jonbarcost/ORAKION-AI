@@ -6,7 +6,8 @@ import re
 
 _PATTERNS = [
     (re.compile(r"(?i)(authorization\s*[:=]\s*)(bearer\s+)?[^\s,;\"']+"), r"\1\2[REDACTED]"),
-    (re.compile(r"(?i)\b(api[_-]?key|token|secret|password|senha|passwd)\b(\s*[:=]\s*)[^\s,;\"']+"),
+    (re.compile(r"(?i)\b(api[_-]?key|token|secret|password|senha|passwd)\b"
+                r"(\s*[:=]\s*|\s+(?:é|e|eh|is|era|atual é)\s+)[^\s,;\"']+"),
      r"\1\2[REDACTED]"),
     (re.compile(r"(?i)(--api-key\s+)\S+"), r"\1[REDACTED]"),
     (re.compile(r"\bsk-[A-Za-z0-9_\-]{16,}\b"), "[REDACTED]"),

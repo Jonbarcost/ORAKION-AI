@@ -37,9 +37,13 @@ class SessionCreate(BaseModel):
 
 class MemoryCreate(BaseModel):
     content: str = Field(min_length=1, max_length=2000)
-    kind: str = Field(default="fact", pattern="^(fact|preference|instruction|note)$")
+    kind: str = Field(default="fact", pattern="^(fact|preference|instruction|note|problem|solution|procedure|"
+                                             "strategy|result|correction|experience)$")
     scope: str = Field(default="user", pattern="^(user|workspace|session)$")
     session_id: str | None = None
+    memory_type: str | None = Field(default=None,
+                                    pattern="^(contextual|episodica|semantica|procedimental|pessoal|projeto)$")
+    project: str | None = Field(default=None, max_length=200)
 
 
 class MemoryUpdate(BaseModel):
@@ -158,7 +162,29 @@ def create_gateway(ctx, token: str | None = None) -> FastAPI:
 
     @app.post("/v1/memory", tags=["memory"], status_code=201)
     def create_memory(body: MemoryCreate, user: str = Depends(auth)):
-        return ctx.memory.remember(user, body.content, kind=body.kind, scope=body.scope, session_id=body.session_id)
+        r = ctx.memory.teach(user, body.content, kind=body.kind, scope=body.scope, session_id=body.session_id,
+                             memory_type=body.memory_type, project=body.project)
+        return {**r["memory"], "action": r["action"], "assessment": r["assessment"]["status"]}
+
+    @app.get("/v1/memory/pending", tags=["memory"])
+    def pending_memory(user: str = Depends(auth)):
+        return {"data": ctx.memory.pending(user)}
+
+    @app.post("/v1/memory/{memory_id}/approve", tags=["memory"])
+    def approve_memory(memory_id: str, verified: bool = False, user: str = Depends(auth)):
+        return ctx.memory.approve(memory_id, user, verified=verified)
+
+    @app.post("/v1/memory/{memory_id}/reject", tags=["memory"])
+    def reject_memory(memory_id: str, user: str = Depends(auth)):
+        return ctx.memory.reject(memory_id, user)
+
+    @app.get("/v1/memory/{memory_id}/history", tags=["memory"])
+    def memory_history(memory_id: str, user: str = Depends(auth)):
+        return {"data": ctx.memory.history(memory_id, user)}
+
+    @app.get("/v1/memory-export", tags=["memory"])
+    def export_memory(user: str = Depends(auth)):
+        return ctx.memory.export(user)
 
     @app.put("/v1/memory/{memory_id}", tags=["memory"])
     def update_memory(memory_id: str, body: MemoryUpdate, user: str = Depends(auth)):

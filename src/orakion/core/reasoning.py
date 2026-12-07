@@ -71,6 +71,7 @@ class ReasoningMeter:
         self._notes: list[str] = []
         self._notes_len = 0
         self.exceeded: str | None = None  # "tokens" | "time"
+        self.ended: float | None = None  # fim do raciocínio (estouro ou início da resposta)
 
     @property
     def tokens(self) -> int:
@@ -78,7 +79,11 @@ class ReasoningMeter:
         return max(self.events, int(self.chars / CHARS_PER_TOKEN))
 
     def elapsed(self) -> float:
-        return self._clock() - self.started
+        return (self.ended if self.ended is not None else self._clock()) - self.started
+
+    def stop(self) -> None:
+        if self.ended is None:
+            self.ended = self._clock()
 
     def observe(self, text: str) -> bool:
         """Registra um trecho de raciocínio. Retorna True quando o orçamento foi excedido."""
@@ -94,6 +99,8 @@ class ReasoningMeter:
             self.exceeded = "tokens"
         elif self.elapsed() >= self.budget.reasoning_time_s:
             self.exceeded = "time"
+        if self.exceeded:
+            self.stop()
         return self.exceeded is not None
 
     def check_time(self) -> bool:
