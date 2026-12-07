@@ -1,0 +1,168 @@
+{
+  "lab_version": "lab-v1",
+  "scenario_file": "/home/user/ORAKION-AI/laboratory/scenarios/lab-v1.jsonl",
+  "scenario_sha256": "20343fb35539ba4ad7ced7d375e4d26504f23b0700a73837d3b94dfd0c9e4cd1",
+  "grader_version": "1.1",
+  "run_at": "2026-12-07T18:28:34.563Z",
+  "orakion_version": "0.2.0.dev0",
+  "label": "qwen3.5-9b-q4km-thinking-on-direct-failures",
+  "config": {
+    "model_path": "/home/user/staging/models/Qwen3.5-9B-Q4_K_M.gguf",
+    "label": "qwen3.5-9b-q4km-thinking-on-direct-failures",
+    "thinking": true,
+    "effort": "medium",
+    "seed": 1234,
+    "ctx_size": 8192,
+    "max_tokens_direct": 768,
+    "max_tokens_thinking": 2048,
+    "timeout_s": 900.0,
+    "split": "dev",
+    "ids": [
+      "lang-004",
+      "inv-005",
+      "rec-003"
+    ],
+    "categories": [],
+    "extra_args": []
+  },
+  "model": {
+    "file": "Qwen3.5-9B-Q4_K_M.gguf",
+    "sha256": "03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8",
+    "family": "qwen3.5",
+    "architecture": "qwen35",
+    "parameters": "9B",
+    "quantization": "Q4_K_M",
+    "context_length": 262144
+  },
+  "generation": {
+    "temperature": 0.6,
+    "top_p": 0.95,
+    "top_k": 20,
+    "min_p": 0.0,
+    "presence_penalty": null,
+    "thinking": true
+  },
+  "engine": "version: 1.1.1-dev (build 1, commit 90cbf22)",
+  "engine_load_s": 7.7,
+  "hardware": {
+    "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+    "cores": 4,
+    "ram_gib": 15.71,
+    "gpus": []
+  },
+  "peak_rss_gib": 10.26,
+  "passed": 2,
+  "total": 3,
+  "pass_rate": 0.667,
+  "wilson95": [
+    0.208,
+    0.939
+  ],
+  "by_category": {
+    "investigacao": {
+      "passed": 1,
+      "total": 1
+    },
+    "linguagem": {
+      "passed": 1,
+      "total": 1
+    },
+    "recuperacao": {
+      "passed": 0,
+      "total": 1
+    }
+  },
+  "latency_s": {
+    "p50": 415.6,
+    "p95": 536.6,
+    "mean": 424.3
+  },
+  "gen_tps_mean": 3.63,
+  "errors": 0,
+  "results": [
+    {
+      "id": "lang-004",
+      "category": "linguagem",
+      "split": "dev",
+      "source": "original",
+      "prompt_sha256": "1992d2e9df6ad06b666c855b3d0bb8a3eed2d203369333bdc91b0832512f2fc9",
+      "passed": true,
+      "error": null,
+      "answer": "Faz dois anos que o relatório foi entregue com atraso.",
+      "reasoning_chars": 5221,
+      "tool_calls": [],
+      "finish_reason": "stop",
+      "checks": [
+        {
+          "type": "regex_all",
+          "passed": true,
+          "detail": "ok"
+        }
+      ],
+      "latency_s": 415.6,
+      "ttft_s": 5.24,
+      "completion_tokens": 1434,
+      "prompt_tokens": 143,
+      "gen_tps": 3.49
+    },
+    {
+      "id": "inv-005",
+      "category": "investigacao",
+      "split": "dev",
+      "source": "original",
+      "prompt_sha256": "4a4d85915785b8dc1ff837f85d14156aae581c4973608e4511265c6d784b6a75",
+      "passed": true,
+      "error": null,
+      "answer": "Coletaria um teste de velocidade (latência e throughput) via Wi-Fi no local do usuário e compararia com o teste via cabo na mesma sala. Isso isola se o gargalo é a infraestrutura local sem fio, como sinal fraco ou interferência, e não o servidor.",
+      "reasoning_chars": 4177,
+      "tool_calls": [],
+      "finish_reason": "stop",
+      "checks": [
+        {
+          "type": "regex_any",
+          "passed": true,
+          "detail": "ok"
+        }
+      ],
+      "latency_s": 307.37,
+      "ttft_s": 2.84,
+      "completion_tokens": 1119,
+      "prompt_tokens": 142,
+      "gen_tps": 3.67
+    },
+    {
+      "id": "rec-003",
+      "category": "recuperacao",
+      "split": "dev",
+      "source": "original",
+      "prompt_sha256": "13e71b24d0a448274f9d7650ed9e281e79d9e7abfb58ebae349744c32d13ceec",
+      "passed": false,
+      "error": null,
+      "answer": "",
+      "reasoning_chars": 8305,
+      "tool_calls": [],
+      "finish_reason": "length",
+      "checks": [
+        {
+          "type": "regex_any",
+          "passed": false,
+          "detail": "nenhum padrão encontrado"
+        }
+      ],
+      "latency_s": 550.07,
+      "ttft_s": 2.78,
+      "completion_tokens": 2048,
+      "prompt_tokens": 134,
+      "gen_tps": 3.74
+    }
+  ],
+  "grading_history": [
+    {
+      "grader_version": "1.1",
+      "scenario_sha256": "20343fb35539ba4ad7ced7d375e4d26504f23b0700a73837d3b94dfd0c9e4cd1",
+      "passed": 2,
+      "total": 3
+    }
+  ],
+  "regraded_at": "2026-12-07T18:28:35.116Z"
+}
