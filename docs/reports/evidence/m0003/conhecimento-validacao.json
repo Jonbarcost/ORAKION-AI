@@ -1,0 +1,415 @@
+{
+  "corpus": [
+    "adr-0011.docx",
+    "adr-0012.pdf",
+    "codigo/__init__.py",
+    "codigo/intake.py",
+    "codigo/store.py",
+    "elevacao.pdf",
+    "idea-arch.pdf",
+    "llama-docs/build.md",
+    "llama-docs/docker.md",
+    "llama-docs/function-calling.md",
+    "llama-docs/multimodal.md",
+    "llama-server.log",
+    "resultados-lab.csv",
+    "resultados-lab.xlsx",
+    "usenix-example.pdf"
+  ],
+  "failed": [],
+  "ingest_s": 115.2,
+  "embed": {
+    "status": "ok",
+    "embedded": 0
+  },
+  "embed_s": 0.0,
+  "status": {
+    "documents": 15,
+    "chunks": 240,
+    "vectors": 240,
+    "semantic": "ativa"
+  },
+  "total": 14,
+  "hits_at_4": {
+    "lexical": 10,
+    "hibrida": 13
+  },
+  "by_kind": {
+    "literal": {
+      "lexical": 6,
+      "hibrida": 7,
+      "total": 8
+    },
+    "paráfrase": {
+      "lexical": 4,
+      "hibrida": 6,
+      "total": 6
+    }
+  },
+  "questions": [
+    {
+      "question": "Como compilar o llama.cpp só para CPU?",
+      "expected": "build.md",
+      "kind": "literal",
+      "lexical": {
+        "hit": false,
+        "rank": null,
+        "ms": 3.0,
+        "top": [
+          "llama-docs/docker.md › Images (lexical)",
+          "llama-docs/docker.md › Images (lexical)",
+          "llama-docs/docker.md › Images (lexical)",
+          "llama-docs/build.md › Intel oneMKL (lexical)"
+        ]
+      },
+      "hibrida": {
+        "hit": true,
+        "rank": 3,
+        "ms": 131.6,
+        "top": [
+          "llama-docs/docker.md › Images (hibrida)",
+          "llama-docs/docker.md › Images (hibrida)",
+          "llama-docs/build.md › CPU Build (hibrida)",
+          "llama-docs/build.md › Build llama.cpp locally (hibrida)"
+        ]
+      }
+    },
+    {
+      "question": "Quais opções permitem usar a placa de vídeo da NVIDIA?",
+      "expected": "build.md",
+      "kind": "paráfrase",
+      "lexical": {
+        "hit": true,
+        "rank": 1,
+        "ms": 1.4,
+        "top": [
+          "llama-docs/build.md › CUDA (lexical)"
+        ]
+      },
+      "hibrida": {
+        "hit": true,
+        "rank": 1,
+        "ms": 137.8,
+        "top": [
+          "llama-docs/build.md › CUDA (hibrida)",
+          "llama-docs/build.md › Download directly from NVIDIA (semantica)",
+          "llama-docs/build.md › 1. Take note of the `Compute Capability` of your NVIDIA devices: [\"CUDA: Your GPU Compute > Capability\"](https://developer.nvidia.com/cuda-gpus). (semantica)",
+          "llama-docs/build.md › HIP (semantica)"
+        ]
+      }
+    },
+    {
+      "question": "Como indicar o arquivo do projetor multimodal ao servidor?",
+      "expected": "multimodal.md",
+      "kind": "literal",
+      "lexical": {
+        "hit": true,
+        "rank": 1,
+        "ms": 1.8,
+        "top": [
+          "llama-docs/multimodal.md › Multimodal (lexical)",
+          "llama-docs/multimodal.md › Pre-quantized models (lexical)",
+          "llama-server.log › None (lexical)",
+          "codigo/store.py › Arquivo store.py (lexical)"
+        ]
+      },
+      "hibrida": {
+        "hit": true,
+        "rank": 1,
+        "ms": 123.4,
+        "top": [
+          "llama-docs/multimodal.md › Multimodal (hibrida)",
+          "llama-server.log › None (hibrida)",
+          "llama-docs/multimodal.md › Pre-quantized models (lexical)",
+          "llama-docs/multimodal.md › using local file (semantica)"
+        ]
+      }
+    },
+    {
+      "question": "Como evitar que o projetor de imagem vá para a GPU?",
+      "expected": "multimodal.md",
+      "kind": "paráfrase",
+      "lexical": {
+        "hit": false,
+        "rank": null,
+        "ms": 1.7,
+        "top": []
+      },
+      "hibrida": {
+        "hit": true,
+        "rank": 3,
+        "ms": 118.0,
+        "top": [
+          "llama-docs/build.md › HIP (semantica)",
+          "llama-docs/build.md › 1. Take note of the `Compute Capability` of your NVIDIA devices: [\"CUDA: Your GPU Compute > Capability\"](https://developer.nvidia.com/cuda-gpus). (semantica)",
+          "llama-docs/multimodal.md › no GPU offload (semantica)",
+          "llama-docs/docker.md › Images (semantica)"
+        ]
+      }
+    },
+    {
+      "question": "Qual flag do servidor habilita chamadas de ferramentas?",
+      "expected": "function-calling.md",
+      "kind": "literal",
+      "lexical": {
+        "hit": true,
+        "rank": 4,
+        "ms": 2.2,
+        "top": [
+          "elevacao.pdf › Página 4 (lexical)",
+          "elevacao.pdf › Página 7 (lexical)",
+          "elevacao.pdf › Página 5 (lexical)",
+          "llama-docs/function-calling.md › Function Calling (lexical)"
+        ]
+      },
+      "hibrida": {
+        "hit": true,
+        "rank": 1,
+        "ms": 159.8,
+        "top": [
+          "llama-docs/function-calling.md › Function Calling (hibrida)",
+          "elevacao.pdf › Página 4 (hibrida)",
+          "elevacao.pdf › Página 4 (lexical)",
+          "llama-docs/function-calling.md › Native support requires the right template for these GGUFs: (semantica)"
+        ]
+      }
+    },
+    {
+      "question": "Como rodar o servidor dentro de um contêiner?",
+      "expected": "docker.md",
+      "kind": "paráfrase",
+      "lexical": {
+        "hit": false,
+        "rank": null,
+        "ms": 2.0,
+        "top": []
+      },
+      "hibrida": {
+        "hit": true,
+        "rank": 2,
+        "ms": 128.1,
+        "top": [
+          "llama-docs/docker.md › Docker (semantica)",
+          "llama-docs/docker.md › Usage (semantica)",
+          "llama-docs/docker.md › Usage (semantica)",
+          "llama-docs/docker.md › Docker With CUDA (semantica)"
+        ]
+      }
+    },
+    {
+      "question": "Qual a taxa de aprovação do gpt-oss no esforço baixo?",
+      "expected": "resultados-lab",
+      "kind": "literal",
+      "lexical": {
+        "hit": true,
+        "rank": 1,
+        "ms": 3.1,
+        "top": [
+          "resultados-lab.xlsx › Planilha: Resultados LAB (lexical)",
+          "resultados-lab.csv › Linhas 2–10 (lexical)",
+          "adr-0011.docx › Contexto (lexical)",
+          "elevacao.pdf › Página 6 (lexical)"
+        ]
+      },
+      "hibrida": {
+        "hit": true,
+        "rank": 1,
+        "ms": 139.6,
+        "top": [
+          "resultados-lab.csv › Linhas 2–10 (hibrida)",
+          "resultados-lab.xlsx › Planilha: Resultados LAB (hibrida)",
+          "elevacao.pdf › Página 6 (hibrida)",
+          "adr-0011.docx › Contexto (hibrida)"
+        ]
+      }
+    },
+    {
+      "question": "O que acontece quando o raciocínio estoura o orçamento?",
+      "expected": "adr-0012",
+      "kind": "paráfrase",
+      "lexical": {
+        "hit": true,
+        "rank": 2,
+        "ms": 2.9,
+        "top": [
+          "adr-0012.pdf › Página 1 (lexical)",
+          "adr-0012.pdf › Página 1 (lexical)",
+          "elevacao.pdf › Página 6 (lexical)",
+          "elevacao.pdf › Página 4 (lexical)"
+        ]
+      },
+      "hibrida": {
+        "hit": true,
+        "rank": 2,
+        "ms": 141.7,
+        "top": [
+          "adr-0012.pdf › Página 1 (hibrida)",
+          "adr-0012.pdf › Página 1 (hibrida)",
+          "elevacao.pdf › Página 6 (hibrida)",
+          "elevacao.pdf › Página 4 (hibrida)"
+        ]
+      }
+    },
+    {
+      "question": "Qual é o tempo máximo de raciocínio no modo Profundo?",
+      "expected": "adr-0012",
+      "kind": "literal",
+      "lexical": {
+        "hit": true,
+        "rank": 1,
+        "ms": 2.9,
+        "top": [
+          "adr-0012.pdf › Página 1 (lexical)",
+          "adr-0011.docx › Decisão (lexical)",
+          "adr-0012.pdf › Página 1 (lexical)",
+          "adr-0011.docx › Decisão (lexical)"
+        ]
+      },
+      "hibrida": {
+        "hit": true,
+        "rank": 1,
+        "ms": 137.6,
+        "top": [
+          "adr-0012.pdf › Página 1 (hibrida)",
+          "adr-0011.docx › Decisão (hibrida)",
+          "adr-0012.pdf › Página 1 (hibrida)",
+          "elevacao.pdf › Página 6 (hibrida)"
+        ]
+      }
+    },
+    {
+      "question": "Autorização experimental é a mesma coisa que homologação?",
+      "expected": "adr-0011",
+      "kind": "paráfrase",
+      "lexical": {
+        "hit": true,
+        "rank": 1,
+        "ms": 3.4,
+        "top": [
+          "adr-0011.docx › Contexto (lexical)",
+          "adr-0011.docx › ADR-0011 — Autorização experimental supervisionada, distinta de homologação (lexical)",
+          "adr-0011.docx › Decisão (lexical)",
+          "adr-0011.docx › Consequências (lexical)"
+        ]
+      },
+      "hibrida": {
+        "hit": true,
+        "rank": 1,
+        "ms": 133.1,
+        "top": [
+          "adr-0011.docx › ADR-0011 — Autorização experimental supervisionada, distinta de homologação (hibrida)",
+          "adr-0011.docx › Consequências (hibrida)",
+          "adr-0011.docx › Decisão (hibrida)",
+          "adr-0011.docx › Decisão (hibrida)"
+        ]
+      }
+    },
+    {
+      "question": "Quantas threads o motor usou ao carregar o modelo?",
+      "expected": "llama-server.log",
+      "kind": "literal",
+      "lexical": {
+        "hit": false,
+        "rank": null,
+        "ms": 2.7,
+        "top": [
+          "llama-docs/build.md › Diagnostics and debug overrides (lexical)",
+          "elevacao.pdf › Página 7 (lexical)",
+          "llama-docs/docker.md › Building Docker locally (lexical)",
+          "llama-docs/multimodal.md › Pre-quantized models (lexical)"
+        ]
+      },
+      "hibrida": {
+        "hit": false,
+        "rank": null,
+        "ms": 139.8,
+        "top": [
+          "elevacao.pdf › Página 1 (hibrida)",
+          "elevacao.pdf › Página 7 (hibrida)",
+          "elevacao.pdf › Página 1 (hibrida)",
+          "elevacao.pdf › Página 7 (hibrida)"
+        ]
+      }
+    },
+    {
+      "question": "Como a memória detecta uma contradição?",
+      "expected": "store.py",
+      "kind": "paráfrase",
+      "lexical": {
+        "hit": true,
+        "rank": 1,
+        "ms": 2.5,
+        "top": [
+          "codigo/store.py › Arquivo store.py (lexical)",
+          "codigo/store.py › Arquivo store.py (lexical)",
+          "codigo/store.py › Arquivo store.py (lexical)"
+        ]
+      },
+      "hibrida": {
+        "hit": true,
+        "rank": 1,
+        "ms": 128.3,
+        "top": [
+          "codigo/store.py › Arquivo store.py (hibrida)",
+          "codigo/store.py › Arquivo store.py (hibrida)",
+          "codigo/store.py › Arquivo store.py (hibrida)",
+          "codigo/store.py › Arquivo store.py (semantica)"
+        ]
+      }
+    },
+    {
+      "question": "Who wrote the USENIX example paper?",
+      "expected": "usenix-example.pdf",
+      "kind": "literal",
+      "lexical": {
+        "hit": true,
+        "rank": 1,
+        "ms": 2.5,
+        "top": [
+          "usenix-example.pdf › Página 1 (lexical)",
+          "usenix-example.pdf › Página 2 (lexical)",
+          "usenix-example.pdf › Página 1 (lexical)",
+          "usenix-example.pdf › Página 3 (lexical)"
+        ]
+      },
+      "hibrida": {
+        "hit": true,
+        "rank": 1,
+        "ms": 129.3,
+        "top": [
+          "usenix-example.pdf › Página 1 (hibrida)",
+          "usenix-example.pdf › Página 3 (hibrida)",
+          "usenix-example.pdf › Página 1 (hibrida)",
+          "usenix-example.pdf › Página 2 (lexical)"
+        ]
+      }
+    },
+    {
+      "question": "Qual modelo ficou restrito ao laboratório?",
+      "expected": "elevacao",
+      "kind": "literal",
+      "lexical": {
+        "hit": true,
+        "rank": 4,
+        "ms": 1.6,
+        "top": [
+          "adr-0011.docx › Decisões registradas (2026-12-07) (lexical)",
+          "adr-0011.docx › Contexto (lexical)",
+          "adr-0011.docx › Decisão (lexical)",
+          "elevacao.pdf › Página 1 (lexical)"
+        ]
+      },
+      "hibrida": {
+        "hit": true,
+        "rank": 2,
+        "ms": 117.3,
+        "top": [
+          "adr-0011.docx › Contexto (hibrida)",
+          "elevacao.pdf › Página 1 (hibrida)",
+          "adr-0011.docx › Decisão (hibrida)",
+          "adr-0011.docx › Decisões registradas (2026-12-07) (lexical)"
+        ]
+      }
+    }
+  ]
+}

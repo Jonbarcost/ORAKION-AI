@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import subprocess
 from collections.abc import Iterator
 from dataclasses import dataclass
@@ -122,6 +123,9 @@ class AppContext:
     def close(self) -> None:
         try:
             self.engine.unload()
+            emb = self.knowledge.embedder() if self.knowledge else None
+            if emb is not None and hasattr(emb, "close"):
+                emb.close()
         finally:
             self.audit.record(actor="system", action="system.stopped", detail={"version": __version__})
             self.db.close()
@@ -137,6 +141,29 @@ def build_engine(cfg: Config) -> ChatEngine:
     return LlamaServerEngine(binary, threads=cfg.engine.threads or default_threads(), ctx_size=cfg.engine.ctx_size,
                              start_timeout_s=cfg.engine.start_timeout_s, logs_dir=cfg.logs_dir,
                              max_restarts=cfg.engine.max_restarts, restart_window_s=cfg.engine.restart_window_s)
+
+
+def make_embedder_provider(cfg: Config, catalog: ModelCatalog, test_double: bool):
+    """Serviço de embeddings sob demanda para o modelo com papel 'embedding' (um por SHA-256)."""
+    cache: dict = {}
+
+    def provider():
+        if test_double and "ORAKION_TEST_EMBEDDER" not in os.environ:
+            return cache.get("double")
+        m = catalog.embedding_model()
+        binary = cfg.resolve_llama_server()
+        if m is None or binary is None or not m.file_path:
+            return None
+        if m.sha256 not in cache:
+            from orakion.knowledge.embed import EmbeddingService
+
+            cache[m.sha256] = EmbeddingService(binary, Path(m.file_path), m.sha256,
+                                               threads=cfg.engine.threads or default_threads(),
+                                               log_dir=cfg.logs_dir)
+        return cache[m.sha256]
+
+    provider.cache = cache  # testes injetam uma dupla em cache["double"]
+    return provider
 
 
 def create_app_context(home: Path | None = None, *, engine: ChatEngine | None = None,
@@ -168,7 +195,7 @@ def create_app_context(home: Path | None = None, *, engine: ChatEngine | None = 
                      max_resident=max_resident)
     eng = EngineFacade(pool, probe)
     memory = MemoryStore(db, audit)
-    knowledge = KnowledgeStore(db, audit)
+    knowledge = KnowledgeStore(db, audit, embedder_provider=make_embedder_provider(cfg, catalog, engine is not None))
     chat = ChatService(catalog=catalog, pool=pool, sessions=sessions, tasks=tasks, audit=audit,
                        ctx_size=cfg.engine.ctx_size, budget_provider=lambda: hardware_budget(gpu),
                        manual_routing=cfg.routing_mode == "manual", memory=memory, knowledge=knowledge)

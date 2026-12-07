@@ -115,11 +115,15 @@ def test_ingest_retrieve_remove_and_dedupe(ctx_factory, tmp_path):
 
 def test_ingest_refuses_planned_formats_and_secrets(ctx_factory, tmp_path):
     ctx = ctx_factory()
-    pdf = tmp_path / "a.pdf"
-    pdf.write_bytes(b"%PDF-1.4")
+    img = tmp_path / "a.png"
+    img.write_bytes(b"\x89PNG")
     with pytest.raises(InvalidRequest) as e:
-        ctx.knowledge.ingest_file(U, pdf)
+        ctx.knowledge.ingest_file(U, img)
     assert e.value.detail["status"] == "Planejada"
+    bad = tmp_path / "quebrado.pdf"
+    bad.write_bytes(b"%PDF-1.4 truncado")
+    with pytest.raises(InvalidRequest):  # arquivo corrompido: erro claro, sem derrubar a ingestão
+        ctx.knowledge.ingest_file(U, bad)
     with pytest.raises(PolicyDenied):
         ctx.knowledge.ingest_text(U, "config\napi_key = abcdef123456\n", title="cfg")
 

@@ -340,9 +340,24 @@ def cmd_docs(args) -> int:
         c = args.docs_cmd
         if c == "ingest":
             for path in args.paths:
+                if Path(path).is_dir():
+                    rep = ctx.knowledge.ingest_directory(U, path, recursive=not args.no_recursive)
+                    print(f"{rep['directory']}: {len(rep['indexed'])} indexados, {len(rep['duplicates'])} já "
+                          f"existentes, {len(rep['failed'])} com falha")
+                    for f in rep["failed"]:
+                        print(f"  falha: {f['file']}: {f['error']}")
+                    continue
                 d = ctx.knowledge.ingest_file(U, path)
                 tag = " (já indexado)" if d.get("duplicate") else ""
-                print(f"{d['id']}  {d['title']}  {d['chunk_count']} fragmentos{tag}")
+                sem = d.get("semantic", {}).get("status", "")
+                print(f"{d['id']}  {d['title']}  [{d.get('kind')}] {d['chunk_count']} fragmentos{tag}"
+                      + (f"  busca semântica: {sem}" if sem else ""))
+                if d.get("extract_notes"):
+                    print(f"  observação: {d['extract_notes']}")
+        elif c == "status":
+            print(json.dumps(ctx.knowledge.status(U), ensure_ascii=False))
+        elif c == "reindex":
+            print(json.dumps(ctx.knowledge.embed_pending(U), ensure_ascii=False))
         elif c == "list":
             for d in ctx.knowledge.list(U):
                 print(f"{d['id']}  {d['title']}  {d['chunk_count']} fragmentos  {d['size_bytes']} bytes")
@@ -350,7 +365,8 @@ def cmd_docs(args) -> int:
             hits = ctx.knowledge.retrieve(U, args.query, k=args.k)
             for h in hits:
                 where = h.title + (f" › {h.heading}" if h.heading else "")
-                print(f"[{h.label}] {where} (fragmento {h.ord}, termos={h.matched})\n{h.content}\n")
+                sim = f", similaridade={h.similarity}" if h.similarity is not None else ""
+                print(f"[{h.label}] {where} (fragmento {h.ord}, {h.method}, termos={h.matched}{sim})\n{h.content}\n")
             if not hits:
                 print("Nenhum trecho relevante.")
         elif c == "remove":
@@ -704,10 +720,14 @@ def build_parser() -> argparse.ArgumentParser:
     mems.add_parser("stats")
     mem.set_defaults(fn=cmd_memory)
 
-    dc = sub.add_parser("docs", help="Base documental local (RAG com citações)")
+    dc = sub.add_parser("docs", help="Base documental local (busca híbrida com citações)")
     dcs = dc.add_subparsers(dest="docs_cmd", required=True)
-    dcs.add_parser("ingest").add_argument("paths", nargs="+")
+    di = dcs.add_parser("ingest", help="arquivos ou diretórios (PDF, DOCX, XLSX, CSV, JSON, MD, TXT, logs, código)")
+    di.add_argument("paths", nargs="+")
+    di.add_argument("--no-recursive", action="store_true")
     dcs.add_parser("list")
+    dcs.add_parser("status", help="documentos, fragmentos e vetores semânticos")
+    dcs.add_parser("reindex", help="calcula vetores semânticos que faltam")
     dq = dcs.add_parser("search")
     dq.add_argument("query")
     dq.add_argument("-k", type=int, default=4)

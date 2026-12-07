@@ -37,6 +37,10 @@ def shard_siblings(first: Path) -> list[Path]:
     return out
 
 
+
+def is_embedding(m: ModelManifest) -> bool:
+    return "embedding" in (m.roles or [])
+
 class ModelCatalog:
     def __init__(self, db: Database, models_dir: Path, audit: AuditLog | None = None):
         self.db = db
@@ -79,9 +83,16 @@ class ModelCatalog:
             )
         return self._row_to_manifest(row)
 
-    def ready_models(self) -> list[ModelManifest]:
-        return [self._row_to_manifest(r) for r in
-                self.db.query("SELECT * FROM model_manifests WHERE status = 'ready' ORDER BY size_bytes DESC")]
+    def ready_models(self, *, include_embedding: bool = False) -> list[ModelManifest]:
+        """Modelos prontos para conversa. Modelos de embedding (busca semântica) só com include_embedding."""
+        out = [self._row_to_manifest(r) for r in
+               self.db.query("SELECT * FROM model_manifests WHERE status = 'ready' ORDER BY size_bytes DESC")]
+        return out if include_embedding else [m for m in out if not is_embedding(m)]
+
+    def embedding_model(self) -> ModelManifest | None:
+        """Modelo local de embeddings para a busca semântica (o menor pronto), se instalado."""
+        embs = [m for m in self.ready_models(include_embedding=True) if is_embedding(m)]
+        return min(embs, key=lambda m: m.size_bytes) if embs else None
 
     # ------------------------------------------------------------------
     def import_file(self, path: Path | str, *, license: str, source: str, name: str | None = None,
@@ -177,7 +188,8 @@ class ModelCatalog:
                     (mid, manifest.name, digest, str(dest), manifest.size_bytes, manifest.imported_at,
                      manifest.model_dump_json()),
                 )
-            if not c.execute("SELECT 1 FROM model_manifests WHERE selected=1").fetchone():
+            if not is_embedding(manifest) and not c.execute(
+                    "SELECT 1 FROM model_manifests WHERE selected=1").fetchone():
                 c.execute("UPDATE model_manifests SET selected=1 WHERE id=?", (mid,))
         self._audit("model.import", "allow", mid, "succeeded",
                     {"sha256": digest, "license": license, "source": source, "managed": copy}, actor)
@@ -186,6 +198,8 @@ class ModelCatalog:
     def select(self, model_id: str, actor: str = "usr_local") -> ModelManifest:
         if self.status(model_id) != "ready":
             raise InvalidRequest("Somente modelos com status 'ready' podem ser selecionados.")
+        if is_embedding(self.get(model_id)):
+            raise InvalidRequest("Modelos de embedding servem à busca semântica e não atendem conversas.")
         with self.db.tx() as c:
             prev = c.execute("SELECT id FROM model_manifests WHERE selected=1").fetchone()
             c.execute("UPDATE model_manifests SET selected=0")

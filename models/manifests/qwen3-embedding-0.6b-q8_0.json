@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "name": "Qwen3 Embedding 0.6B (Q8_0)",
+  "format": "gguf",
+  "architecture": "qwen3",
+  "quantization": "Q8_0",
+  "file_name": "Qwen3-Embedding-0.6B-Q8_0.gguf",
+  "sha256": "06507c7b42688469c4e7298b0a1e16deff06caf291cf0a5b278c308249c3e439",
+  "size_bytes": 639150592,
+  "license": "Apache-2.0",
+  "license_url": "https://huggingface.co/Qwen/Qwen3-Embedding-0.6B-GGUF/blob/370f27d7550e0def9b39c1f16d3fbaa13aa67728/README.md",
+  "redistribution_allowed": true,
+  "source": "https://huggingface.co/Qwen/Qwen3-Embedding-0.6B-GGUF",
+  "source_revision": "370f27d7550e0def9b39c1f16d3fbaa13aa67728",
+  "role": "Embeddings locais para a busca semântica da base de conhecimento (não atende conversas).",
+  "obtained_at": "2026-12-07",
+  "verified": "SHA-256 local igual ao x-linked-etag publicado pela origem",
+  "tier": "lite",
+  "roles": ["embedding"]
+}
