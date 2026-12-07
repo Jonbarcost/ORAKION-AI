@@ -2,10 +2,19 @@
 
 ## [0.2.0.dev0] — 2026-12-07 (experimental, não homologado)
 ### Mudado
+- Atalhos Ctrl+Enter/Esc da conversa só valem com o foco nela (evita ambiguidade com o Esc do painel do ORAK).
 - Direcionamento Professional (ADR-0006): Qwen2.5-1.5B passa a referência de engenharia, Lite e contingência.
 - Roteador reescrito: qualidade medida no LAB × viabilidade de memória, decisão explicada (evento `route`).
 - Modos com orçamentos separados para respostas com raciocínio.
 ### Adicionado
+- ORAK (ADR-0009): guia visual nativo do ORAKION COMMAND com a arte aprovada.
+  - Olhos acompanham o cursor só por eventos Qt da própria janela.
+  - Estados ligados aos eventos reais do Core.
+  - Ajuda contextual verificada por página.
+  - Recolher, movimento reduzido e ocultar.
+  - Capturas, vídeo com cursor real em Xvfb e medição de CPU em `docs/reports/2026-12-07-orak.md`.
+  - Aprovação visual do proprietário e validação no Windows pendentes.
+- Interface: páginas Memória, Conhecimento e Configurações; tokens de tema ORAKION COMMAND (`command/theme.py`).
 - Manifesto v2, planejador CPU/GPU/híbrido, pool de modelos (LRU, RAM/VRAM), classificador de tarefas
   (ADR-0007); `orakion models plan|profile|attach-eval|decide`, `orakion route`.
 - Motor: raciocínio (`reasoning_content`), `chat_template_kwargs`, `reasoning_effort`, chamadas de ferramenta,

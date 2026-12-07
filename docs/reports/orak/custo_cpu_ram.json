@@ -1,0 +1,30 @@
+{
+  "ligado_repouso": {
+    "cpu_pct": 5.62,
+    "fps_orak": 31.2,
+    "seconds": 10.0
+  },
+  "ligado_cursor_em_movimento": {
+    "cpu_pct": 8.53,
+    "fps_orak": 58.2,
+    "seconds": 10.0
+  },
+  "movimento_reduzido_repouso": {
+    "cpu_pct": 1.36,
+    "fps_orak": 0.0,
+    "seconds": 10.0
+  },
+  "desligado_repouso": {
+    "cpu_pct": 1.33,
+    "fps_orak": 0.0,
+    "seconds": 10.0
+  },
+  "desligado_cursor_em_movimento": {
+    "cpu_pct": 3.47,
+    "fps_orak": 0.0,
+    "seconds": 10.0
+  },
+  "rss_pico_mib": 116.4,
+  "rss_apos_inicio_mib": 116.2,
+  "nota": "Processo único, CPU em % de um núcleo (getrusage). Xvfb, sem GPU; a avaliação do LAB pode estar rodando em paralelo e afeta o valor absoluto, não a comparação ligado/desligado."
+}

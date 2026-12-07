@@ -47,12 +47,13 @@ Classificação: **Planejada · Em Desenvolvimento · Implementada · Testada ·
 | Qwen3.5-27B, Qwen3-32B, Qwen3-30B-A3B | **Bloqueada (hardware)** — manifestos e procedimento prontos |
 | Qwen4-35B-A3B, Qwen3.8-27B, Gemma 4 26B-A4B/31B, gpt-oss-120b | **Bloqueada (hardware)** — investigação registrada |
 | Aprovação de qualquer modelo | Planejada — exige LAB dev+holdout e decisão humana (imposto no código) |
+| ORAK — guia visual (olhar, estados do Core, ajuda contextual) | Testada (Linux); aprovação visual do proprietário e Windows pendentes (ADR-0009) |
 | ORAKION LAB rumo a 2.000 cenários | Em Desenvolvimento: 445 (v1 85 autorais congelados + v2 360 paramétricos) |
 
 ## F2–F9
 | Fase | Escopo | Status |
 |---|---|---|
-| F2 Interface ORAKION COMMAND | ativos oficiais, sessões, anexos, configurações, modelos, métricas, acessibilidade | Bloqueada parcialmente (ativos oficiais não recebidos); demais Planejada |
+| F2 Interface ORAKION COMMAND | ativos oficiais, sessões, anexos, configurações, modelos, métricas, acessibilidade | Em Desenvolvimento: ORAK, Memória, Conhecimento e Configurações Testados; logo oficial não recebido (Bloqueada); anexos e métricas Planejados |
 | F3 Memória e RAG | memória com escopos/versões/esquecimento real, ingestão texto/Markdown, FTS5 BM25, citações verificadas | **Em Desenvolvimento** — 1º incremento Testado (unidade/contrato); vetorial, PDF/DOCX e extração automática de memórias Planejadas |
 | F4 Ferramentas e agentes | Guardian de execução, sandbox, aprovações, Coordinator/Engineer/Analyst/Auditor | Planejada |
 | F5 Multimodalidade | OCR, visão, whisper.cpp, TTS, documentos | Planejada |

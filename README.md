@@ -8,7 +8,9 @@ independente do ORAKION VISION (integração apenas opcional, futura — ADR-000
 > **arquitetura multimodelos** (planejador CPU/GPU/híbrido, pool com orçamento de RAM/VRAM, classificador de
 > tarefas, roteamento por qualidade medida no ORAKION LAB); suporte a raciocínio (Qwen3/3.5, gpt-oss) e chamadas
 > de ferramenta no motor; **memória persistente** e **base documental local com citações verificadas** (F3,
-> primeiro incremento); ORAKION LAB com 445 cenários (85 autorais + 360 paramétricos).
+> primeiro incremento); ORAKION LAB com 445 cenários (85 autorais + 360 paramétricos); **ORAK**, guia visual
+> do ORAKION COMMAND, cujos olhos seguem o cursor e cujas expressões refletem o estado real do núcleo
+> ([relatório e vídeo](docs/reports/2026-12-07-orak.md); aprovação visual do proprietário pendente).
 > **Nenhum modelo está aprovado.** Os candidatos Professional executáveis nesta estação estão em avaliação; os
 > que exigem mais memória (Qwen3.5-27B, Qwen3-32B, Qwen3-30B-A3B…) estão **pendentes de hardware** — ver
 > [ADR-0006](docs/adr/0006-direcionamento-profissional.md).

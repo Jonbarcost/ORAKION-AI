@@ -22,3 +22,5 @@ independente (Codex/humano) ainda não realizada** — requisito antes de promov
 olhar independente em 0.2.0.dev0: (1) as 3 correções de avaliadores do LAB v1 (rev 1.1) feitas após observar
 respostas do gpt-oss-20b; (2) limiares do classificador e da recuperação; (3) estimativas de memória do
 planejador frente a medições reais em GPU.
+(4) ORAK (ADR-0009): avaliar a fidelidade à arte aprovada (inclusive o preenchimento da elipse facial e as
+expressões procedurais), a amplitude do olhar (14×8 px de arte) e o custo de 30 FPS em repouso.

@@ -30,7 +30,7 @@ ACCENT = QColor("#FF4E37")
 CORE = QColor("#FFB08A")
 HOT = QColor("#FFE6D2")
 
-FPS_ACTIVE, FPS_IDLE, FPS_BUSY = 60, 30, 24
+FPS_ACTIVE, FPS_IDLE, FPS_BUSY = 60, 30, 30  # faixa 30–60 do COMANDO_CLAUDE.md; 0 quando parado
 
 
 def _asset(name: str) -> QPixmap:
@@ -149,6 +149,7 @@ class OrakWidget(QWidget):
         self._timer.timeout.connect(self._tick)
         self._fps = 0
         self._hosts: set[int] = set()
+        self._kbd_focus = False
         self.frames = 0  # contador para medição de custo (não persistido)
         self.setObjectName("orak")
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
@@ -281,7 +282,7 @@ class OrakWidget(QWidget):
         if moving:
             return FPS_ACTIVE
         if self._snap.state in (OrakState.PROCESSING, OrakState.OBSERVING):
-            return FPS_BUSY  # menos atividade durante inferência
+            return FPS_BUSY  # sem acelerar durante inferência (CPU fica para o modelo)
         return FPS_IDLE
 
     def _kick(self) -> None:
@@ -369,7 +370,7 @@ class OrakWidget(QWidget):
             p.setPen(Qt.PenStyle.NoPen)
             p.setBrush(ACCENT)
             p.drawEllipse(QPointF(self.width() - r - 2, r + 2), r, r)
-        if self.hasFocus():
+        if self.hasFocus() and self._kbd_focus:  # contorno só quando o foco veio do teclado
             c = QColor("#F5EDE4")
             c.setAlpha(110)
             p.setPen(QPen(c, 1.2, Qt.PenStyle.DashLine))
@@ -416,6 +417,17 @@ class OrakWidget(QWidget):
             p.drawEllipse(QPointF(129 * s, 395 * s), (40 + 50 * k) * s, (6 + 7 * k) * s)
 
     # ------------------------------------------------------------------ interação
+    def focusInEvent(self, e):  # noqa: N802
+        self._kbd_focus = e.reason() in (Qt.FocusReason.TabFocusReason, Qt.FocusReason.BacktabFocusReason,
+                                         Qt.FocusReason.ShortcutFocusReason)
+        super().focusInEvent(e)
+        self.update()
+
+    def focusOutEvent(self, e):  # noqa: N802
+        self._kbd_focus = False
+        super().focusOutEvent(e)
+        self.update()
+
     def mousePressEvent(self, e):  # noqa: N802
         if e.button() == Qt.MouseButton.LeftButton:
             self.machine.acknowledge()

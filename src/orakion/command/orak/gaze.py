@@ -10,8 +10,8 @@ from __future__ import annotations
 
 import math
 
-MAX_DX = 9.0  # pixels da arte (279×409); a face escura comporta ±10 sem cortar o brilho
-MAX_DY = 6.0
+MAX_DX = 14.0  # pixels da arte (279×409); no extremo o halo dos olhos ocupa no máximo 0,955 da elipse facial
+MAX_DY = 8.0
 DEAD_ZONE = 14.0  # pixels de tela
 FULL_AT = 220.0  # distância (tela) a partir da qual o deslocamento é máximo
 TAU_S = 0.14  # constante de tempo do amortecimento (100–180 ms)

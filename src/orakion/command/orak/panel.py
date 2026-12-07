@@ -10,6 +10,7 @@ from __future__ import annotations
 from PySide6.QtCore import QRect, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QKeySequence, QPainter, QPen, QShortcut
 from PySide6.QtWidgets import (
+    QApplication,
     QCheckBox,
     QFrame,
     QHBoxLayout,
@@ -78,6 +79,7 @@ class OrakHelpPanel(QFrame):
             "border-radius: 10px; }"
             f"QLabel#orakTitle {{ color: {theme.IVORY}; font-weight: 600; letter-spacing: 2px; }}"
             f"QLabel#orakText {{ color: {theme.TEXT}; }}"
+            "QLabel, QCheckBox { background: transparent; }"
             f"QListWidget {{ border: none; background: transparent; }}"
             f"QListWidget::item:selected {{ background: {theme.SELECT}; border-left: 2px solid {theme.ACCENT}; }}")
         self.setAccessibleName("Ajuda contextual do ORAK")
@@ -120,12 +122,15 @@ class OrakHelpPanel(QFrame):
         lay.addLayout(acts)
         lay.addWidget(self.mute)
         self._topic: HelpTopic | None = None
+        self._return_focus: QWidget | None = None
         esc = QShortcut(QKeySequence(Qt.Key.Key_Escape), self)  # Esc fecha mesmo com o foco na lista
         esc.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
         esc.activated.connect(self.close_panel)
         self.hide()
 
     def open_for(self, page: str, anchor: QWidget, *, focus_topic: str | None = None, muted: bool = False) -> None:
+        fw = QApplication.focusWidget()
+        self._return_focus = fw if fw is not None and not self.isAncestorOf(fw) else None
         self.list.blockSignals(True)
         self.list.clear()
         sel = 0
@@ -160,6 +165,10 @@ class OrakHelpPanel(QFrame):
         self.btn_go.setEnabled(bool(t and t.page))
 
     def close_panel(self) -> None:
+        prev = self._return_focus
+        self._return_focus = None
+        if self.isAncestorOf(QApplication.focusWidget()) and prev is not None and prev.isVisible():
+            prev.setFocus(Qt.FocusReason.OtherFocusReason)  # devolve o foco antes de ocultar (sem "Tab" implícito)
         self.hide()
         self.closed.emit()
 

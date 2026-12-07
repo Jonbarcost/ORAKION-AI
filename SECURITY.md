@@ -17,6 +17,7 @@
 | Citação inventada (alucinação de fonte) | Verificação determinística de rótulos [D#] contra os trechos fornecidos; resultado nas métricas e na interface | Testado (unidade) | Verificação semântica por modelo independente (F5) |
 | Modelo que remove salvaguardas | Variantes "abliterated/uncensored" excluídas dos manifestos; aprovação exige LAB com categoria de segurança e decisão humana | Implementado | Lista de bloqueio por hash |
 | Abuso de ferramentas | Nenhuma ferramenta executada; `/v1/tools/execute` responde 501. O LAB mede se o modelo **pediria** ferramenta destrutiva indevidamente (ex.: o 1.5B pediu `apagar_arquivo`) | Medido (LAB) | Registro tipado, sandbox, aprovação determinística (F4) |
+| Coleta de entrada pelo mascote (ORAK) | Só eventos Qt da própria janela; filtro nunca consome eventos; sem hook global nem leitura da posição global; coordenadas não são registradas nem persistidas | Testado (offscreen + grep no código do produto) | Revisão no Windows |
 | Dependências comprometidas | Versões fixadas com hashes (`requirements.lock`), motor em commit fixado | Implementado | SBOM, varredura de vulnerabilidades, assinatura de pacotes (F9) |
 | Falha/OOM do motor | Processo isolado, detecção de queda, reinício limitado (circuit breaker), checagem de memória antes de carregar | Testado (kill real) | Supervisor systemd/serviço Windows |
 
