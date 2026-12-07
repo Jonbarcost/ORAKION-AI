@@ -123,7 +123,7 @@ jobs:
           $setup = Get-ChildItem dist\*-Setup.exe | Select-Object -First 1
           $p = Start-Process -FilePath $setup.FullName -ArgumentList "/S","/D=$inst" -Wait -PassThru
           "instalador: código $($p.ExitCode)"
-          if (-not (Test-Path "$inst\ORAKION.exe")) { throw "instalação não criou ORAKION.exe" }
+          if (-not (Test-Path "$inst\OrakionAI.exe")) { throw "instalação não criou OrakionAI.exe" }
           & "$inst\orakion.exe" verify-install
           & "$inst\orakion.exe" models list
           & "$inst\orakion.exe" diagnose --engine
@@ -131,16 +131,17 @@ jobs:
           New-Item -ItemType Directory -Force evidence | Out-Null
           Copy-Item "$env:ORAKION_HOME\logs\diagnostics\*" evidence\
           $env:QT_QPA_PLATFORM = "offscreen"
-          $g = Start-Process -FilePath "$inst\ORAKION.exe" -ArgumentList "--screenshot","$PWD\evidence\orakion-windows.png" -Wait -PassThru
+          $g = Start-Process -FilePath "$inst\OrakionAI.exe" -ArgumentList "--screenshot","$PWD\evidence\orakion-windows.png" -Wait -PassThru
           "captura: código $($g.ExitCode)"
           if (Test-Path "$env:ORAKION_HOME\logs\gui-falhas.log") { Get-Content "$env:ORAKION_HOME\logs\gui-falhas.log" }
           if (Test-Path "$PWD\evidence\orakion-windows.png") { "captura gerada" } else { "captura NÃO gerada" }
           $u = Start-Process -FilePath "$inst\Desinstalar ORAKION AI.exe" -ArgumentList "/S","_?=$inst" -Wait -PassThru
           "desinstalador: código $($u.ExitCode)"
           Remove-Item -Recurse -Force "$inst\Desinstalar ORAKION AI.exe" -ErrorAction SilentlyContinue
-          if (Test-Path "$inst\ORAKION.exe") { throw "desinstalação não removeu o aplicativo" }
+          if (Test-Path "$inst\OrakionAI.exe") { throw "desinstalação não removeu o aplicativo" }
           "dados do usuário preservados: $(Test-Path "$env:ORAKION_HOME\data\orakion.sqlite3")"
           if ($diag -ne 0) { throw "diagnóstico com motor falhou (código $diag)" }
+          if (-not (Test-Path "$PWD\evidence\orakion-windows.png")) { throw "a interface instalada não abriu (sem captura)" }
 
       - uses: actions/upload-artifact@v4
         if: always()

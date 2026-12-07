@@ -1,5 +1,7 @@
 # PyInstaller — ORAKION AI Professional (Windows x64, onedir).
-# Gera dist/ORAKION/ com ORAKION.exe (interface) e orakion.exe (CLI/diagnóstico); o motor vai em engine/.
+# Gera dist/ORAKION/ com OrakionAI.exe (interface) e orakion.exe (CLI/diagnóstico); o motor vai em engine/.
+# Os nomes PRECISAM diferir além de maiúsculas: no Windows "ORAKION.exe" e "orakion.exe" são o mesmo arquivo
+# (o segundo sobrescrevia o primeiro e o atalho da interface abria a CLI — encontrado na CI, M-0003).
 # Uso (na raiz do repositório): pyinstaller packaging/windows/orakion.spec --noconfirm
 from pathlib import Path
 
@@ -23,7 +25,7 @@ a_gui = analysis("entry_gui.py")
 a_cli = analysis("entry_cli.py")
 pyz_gui = PYZ(a_gui.pure)  # noqa: F821
 pyz_cli = PYZ(a_cli.pure)  # noqa: F821
-exe_gui = EXE(pyz_gui, a_gui.scripts, [], exclude_binaries=True, name="ORAKION", icon=ICON,  # noqa: F821
+exe_gui = EXE(pyz_gui, a_gui.scripts, [], exclude_binaries=True, name="OrakionAI", icon=ICON,  # noqa: F821
               console=False, version=str(ROOT / "packaging" / "windows" / "version_info.txt"))
 exe_cli = EXE(pyz_cli, a_cli.scripts, [], exclude_binaries=True, name="orakion", icon=ICON,  # noqa: F821
               console=True, version=str(ROOT / "packaging" / "windows" / "version_info.txt"))

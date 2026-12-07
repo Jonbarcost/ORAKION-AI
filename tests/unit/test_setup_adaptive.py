@@ -98,9 +98,19 @@ def test_model_pack_refuses_mismatching_source(tmp_path):
 def test_install_manifest_detects_tampering(tmp_path):
     app = tmp_path / "ORAKION"
     (app / "engine").mkdir(parents=True)
-    (app / "ORAKION.exe").write_bytes(b"gui")
+    (app / "OrakionAI.exe").write_bytes(b"gui")
     (app / "engine" / "llama-server.exe").write_bytes(b"motor")
     build_manifest(app, "0.3.0.dev0")
     assert verify_install(app) == []
     (app / "engine" / "llama-server.exe").write_bytes(b"motor adulterado")
     assert verify_install(app)[0]["file"] == "engine/llama-server.exe"
+
+
+def test_windows_executables_have_distinct_names_ignoring_case():
+    """No Windows, nomes que só diferem em maiúsculas são o MESMO arquivo: a CLI sobrescrevia a interface."""
+    import re
+    from pathlib import Path
+
+    spec = (Path(__file__).resolve().parents[2] / "packaging" / "windows" / "orakion.spec").read_text(encoding="utf-8")
+    names = re.findall(r'EXE\([^)]*?name="([^"]+)"', spec, re.S)
+    assert len(names) == 2 and len({n.lower() for n in names}) == 2, names

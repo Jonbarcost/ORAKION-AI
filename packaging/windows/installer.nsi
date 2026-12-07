@@ -66,7 +66,7 @@ Page custom CompatPage CompatLeave
 !insertmacro MUI_PAGE_INSTFILES
 !define MUI_FINISHPAGE_TITLE "ORAKION AI instalada"
 !define MUI_FINISHPAGE_TEXT "A instalação terminou.$\r$\n$\r$\nNa primeira abertura, a ORAKION identifica o hardware e ajusta os parâmetros automaticamente. O ORAK, seu assistente visual, orienta os primeiros passos.$\r$\n$\r$\nO relatório de diagnóstico fica em %LOCALAPPDATA%\OrakionAI\logs\diagnostics."
-!define MUI_FINISHPAGE_RUN "$INSTDIR\ORAKION.exe"
+!define MUI_FINISHPAGE_RUN "$INSTDIR\OrakionAI.exe"
 !define MUI_FINISHPAGE_RUN_TEXT "Iniciar a ORAKION AI"
 !insertmacro MUI_PAGE_FINISH
 
@@ -192,16 +192,16 @@ Section "ORAKION AI" SecMain
   ${EndIf}
 
   CreateDirectory "$SMPROGRAMS\ORAKION AI"
-  CreateShortcut "$SMPROGRAMS\ORAKION AI\ORAKION AI.lnk" "$INSTDIR\ORAKION.exe" "" "$INSTDIR\ORAKION.exe" 0
-  CreateShortcut "$SMPROGRAMS\ORAKION AI\Diagnóstico ORAKION.lnk" "$SYSDIR\cmd.exe" '/k ""$INSTDIR\orakion.exe" diagnose --engine"' "$INSTDIR\ORAKION.exe" 0
+  CreateShortcut "$SMPROGRAMS\ORAKION AI\ORAKION AI.lnk" "$INSTDIR\OrakionAI.exe" "" "$INSTDIR\OrakionAI.exe" 0
+  CreateShortcut "$SMPROGRAMS\ORAKION AI\Diagnóstico ORAKION.lnk" "$SYSDIR\cmd.exe" '/k ""$INSTDIR\orakion.exe" diagnose --engine"' "$INSTDIR\OrakionAI.exe" 0
   CreateShortcut "$SMPROGRAMS\ORAKION AI\Desinstalar ORAKION AI.lnk" "$INSTDIR\Desinstalar ORAKION AI.exe"
-  CreateShortcut "$DESKTOP\ORAKION AI.lnk" "$INSTDIR\ORAKION.exe" "" "$INSTDIR\ORAKION.exe" 0
+  CreateShortcut "$DESKTOP\ORAKION AI.lnk" "$INSTDIR\OrakionAI.exe" "" "$INSTDIR\OrakionAI.exe" 0
 
   WriteRegStr HKCU "Software\OrakionAI" "InstallDir" "$INSTDIR"
   WriteRegStr HKCU "${UNINST_KEY}" "DisplayName" "${PRODUCT}"
   WriteRegStr HKCU "${UNINST_KEY}" "DisplayVersion" "${VERSION}"
   WriteRegStr HKCU "${UNINST_KEY}" "Publisher" "ORAKION"
-  WriteRegStr HKCU "${UNINST_KEY}" "DisplayIcon" "$INSTDIR\ORAKION.exe"
+  WriteRegStr HKCU "${UNINST_KEY}" "DisplayIcon" "$INSTDIR\OrakionAI.exe"
   WriteRegStr HKCU "${UNINST_KEY}" "UninstallString" '"$INSTDIR\Desinstalar ORAKION AI.exe"'
   WriteRegStr HKCU "${UNINST_KEY}" "QuietUninstallString" '"$INSTDIR\Desinstalar ORAKION AI.exe" /S'
   WriteRegDWORD HKCU "${UNINST_KEY}" "NoModify" 1
@@ -244,7 +244,7 @@ Section "Uninstall"
   RMDir /r "$INSTDIR\_internal"
   RMDir /r "$INSTDIR\engine"
   RMDir /r "$INSTDIR\models"
-  Delete "$INSTDIR\ORAKION.exe"
+  Delete "$INSTDIR\OrakionAI.exe"
   Delete "$INSTDIR\orakion.exe"
   Delete "$INSTDIR\INSTALL_MANIFEST.json"
   Delete "$INSTDIR\Desinstalar ORAKION AI.exe"
