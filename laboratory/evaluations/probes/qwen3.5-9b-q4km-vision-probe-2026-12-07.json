@@ -1,0 +1,29 @@
+{
+  "kind": "vision-probe (não é benchmark)",
+  "model": "Qwen3.5-9B-Q4_K_M.gguf",
+  "mmproj": "mmproj-F16.gguf",
+  "mmproj_sha256": "f70dc3509053962b0d0d3ee8a7eacebf5d60aa560cad78254ae8698516ae029f",
+  "engine": "version: 1.1.1-dev (build 1, commit 90cbf22)",
+  "passed": 3,
+  "total": 3,
+  "results": [
+    {
+      "id": "texto",
+      "passed": true,
+      "answer": "NVR-07 OFFLINE",
+      "latency_s": 9.4
+    },
+    {
+      "id": "contagem",
+      "passed": true,
+      "answer": "círculos: 3, quadrados: 2",
+      "latency_s": 13.4
+    },
+    {
+      "id": "grafico",
+      "passed": true,
+      "answer": "B",
+      "latency_s": 9.9
+    }
+  ]
+}

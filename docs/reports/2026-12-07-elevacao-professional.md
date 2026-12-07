@@ -106,7 +106,7 @@ entrar depois de uma revisão independente e deve valer para todos os modelos de
 ## Pendente (em execução ou bloqueado)
 | Item | Situação |
 |---|---|
-| Sonda de visão (Qwen3.5-9B + mmproj) | em execução |
+| Sonda de visão (Qwen3.5-9B + mmproj) | **3/3** (texto em imagem, contagem de formas, leitura de gráfico; 9–13 s cada). É uma sonda de funcionamento com 3 imagens sintéticas, **não** um benchmark de visão |
 | Holdout (14 cenários) dos 4 modelos | na fila |
 | Reprodução das falhas do 1.5B com as sementes 2, 3 e 4 | na fila |
 | Raciocínio ligado nas falhas do modo direto (Qwen3.5-9B e Qwen3-14B) | na fila |
