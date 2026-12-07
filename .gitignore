@@ -25,3 +25,4 @@ venv/
 .ruff_cache/
 wheels/
 laboratory/evaluations/logs/
+laboratory/evaluations/runs/*.partial.jsonl
