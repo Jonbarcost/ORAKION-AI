@@ -29,7 +29,7 @@ def test_rejects_foreign_host_header(client):
 def test_planned_endpoints_do_not_pretend(client):
     c, _ = client
     h = {"Authorization": "Bearer tok-123"}
-    for method, path in (("post", "/v1/tools/execute"), ("get", "/v1/memory"), ("post", "/v1/knowledge/search"),
+    for method, path in (("post", "/v1/tools/execute"), ("get", "/v1/agents"), ("post", "/v1/automations"),
                          ("get", "/v1/integrations")):
         r = getattr(c, method)(path, headers=h)
         assert r.status_code == 501 and r.json()["error"]["code"] == "ORK_NOT_IMPLEMENTED"

@@ -187,7 +187,13 @@ class ChatPage(QWidget):
                 who = "Você" if m["role"] == "user" else "ORAKION AI"
                 tag = {"cancelled": " — _cancelada_", "failed": " — _falhou_", "streaming": " — _gerando…_"}.get(
                     m.get("status"), "")
-                blocks.append(f"**{who}**{tag}\n\n{m['content'] or '…'}")
+                src = ""
+                if m.get("citations"):
+                    flag = {"fail": " ⚠ citação inválida", "warn": " ⚠ verificar"}.get(m.get("verification"), "")
+                    src = "\n\n_Fontes: " + "; ".join(
+                        f"[{c['label']}] {c['title']}" + (f" › {c['heading']}" if c.get("heading") else "")
+                        for c in m["citations"]) + f"_{flag}"
+                blocks.append(f"**{who}**{tag}\n\n{m['content'] or '…'}{src}")
             md = "\n\n---\n\n".join(blocks)
         doc = QTextDocument()
         doc.setDefaultStyleSheet(f"body {{ color: {TEXT}; }} code, pre {{ background: #0A1222; }}")
@@ -239,6 +245,12 @@ class ChatPage(QWidget):
             self.meta.setToolTip(ev["reason"])
         elif t == "reasoning":
             self.meta.setText(f"Raciocinando… {ev['chars']} caracteres")
+        elif t == "context":
+            last["citations"] = ev["citations"]
+        elif t == "verification":
+            last["verification"] = ev["status"]
+            if ev["status"] != "ok":
+                self.meta.setToolTip(f"Verificação de citações: {ev['status']} (inválidas: {ev['invalid']})")
         elif t == "done":
             last["status"] = "complete" if ev["status"] == "succeeded" else ev["status"]
             mt = ev.get("metrics") or {}

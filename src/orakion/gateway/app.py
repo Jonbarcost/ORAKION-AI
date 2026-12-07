@@ -27,10 +27,34 @@ class ChatRequest(BaseModel):
     mode: str = "equilibrado"
     stream: bool = True
     seed: int | None = None
+    use_memory: bool = True
+    use_knowledge: bool = True
 
 
 class SessionCreate(BaseModel):
     title: str = Field(default="Nova Sessão", max_length=120)
+
+
+class MemoryCreate(BaseModel):
+    content: str = Field(min_length=1, max_length=2000)
+    kind: str = Field(default="fact", pattern="^(fact|preference|instruction|note)$")
+    scope: str = Field(default="user", pattern="^(user|workspace|session)$")
+    session_id: str | None = None
+
+
+class MemoryUpdate(BaseModel):
+    content: str = Field(min_length=1, max_length=2000)
+
+
+class KnowledgeImport(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
+    text: str = Field(min_length=1, max_length=2_000_000)
+    mime: str = "text/plain"
+
+
+class KnowledgeSearch(BaseModel):
+    query: str = Field(min_length=1, max_length=2000)
+    k: int = Field(default=4, ge=1, le=20)
 
 
 class ModelSelect(BaseModel):
@@ -127,13 +151,50 @@ def create_gateway(ctx, token: str | None = None) -> FastAPI:
     def search_sessions(q: str = Query(min_length=1), user: str = Depends(auth)):
         return {"data": ctx.sessions.search(user, q)}
 
+    # ------------------------------------------------------------ memória (F3)
+    @app.get("/v1/memory", tags=["memory"])
+    def list_memory(q: str | None = Query(None, max_length=2000), user: str = Depends(auth)):
+        return {"data": ctx.memory.search(user, q) if q else ctx.memory.list(user)}
+
+    @app.post("/v1/memory", tags=["memory"], status_code=201)
+    def create_memory(body: MemoryCreate, user: str = Depends(auth)):
+        return ctx.memory.remember(user, body.content, kind=body.kind, scope=body.scope, session_id=body.session_id)
+
+    @app.put("/v1/memory/{memory_id}", tags=["memory"])
+    def update_memory(memory_id: str, body: MemoryUpdate, user: str = Depends(auth)):
+        return ctx.memory.update(memory_id, user, body.content)
+
+    @app.delete("/v1/memory/{memory_id}", tags=["memory"], status_code=204)
+    def forget_memory(memory_id: str, user: str = Depends(auth)):
+        ctx.memory.forget(memory_id, user)
+
+    # ------------------------------------------------------------ conhecimento (F3)
+    @app.get("/v1/knowledge", tags=["knowledge"])
+    def list_documents(user: str = Depends(auth)):
+        return {"data": ctx.knowledge.list(user)}
+
+    @app.post("/v1/knowledge/import", tags=["knowledge"], status_code=201)
+    def import_document(body: KnowledgeImport, user: str = Depends(auth)):
+        return ctx.knowledge.ingest_text(user, body.text, title=body.title, mime=body.mime)
+
+    @app.post("/v1/knowledge/search", tags=["knowledge"])
+    def search_knowledge(body: KnowledgeSearch, user: str = Depends(auth)):
+        hits = ctx.knowledge.retrieve(user, body.query, k=body.k)
+        return {"data": [h.citation() | {"content": h.content, "score": h.score, "matched_terms": h.matched}
+                         for h in hits]}
+
+    @app.delete("/v1/knowledge/{document_id}", tags=["knowledge"], status_code=204)
+    def remove_document(document_id: str, user: str = Depends(auth)):
+        ctx.knowledge.remove(document_id, user)
+
     # ------------------------------------------------------------ chat / tarefas
     @app.post("/v1/chat", tags=["chat"],
               responses={200: {"description": "JSON (stream=false) ou text/event-stream (stream=true)"}})
     def chat(body: ChatRequest, request: Request, user: str = Depends(auth)):
         corr = request.state.correlation_id
         gen = ctx.chat.chat(body.message, session_id=body.session_id, mode=body.mode, user_id=user,
-                            correlation_id=corr, seed=body.seed)
+                            correlation_id=corr, seed=body.seed,
+                            use_memory=body.use_memory, use_knowledge=body.use_knowledge)
         first = next(gen)  # valida a requisição antes de abrir o stream (erros viram JSON 4xx/5xx)
         if not body.stream:
             text, final = [], None
@@ -173,8 +234,6 @@ def create_gateway(ctx, token: str | None = None) -> FastAPI:
 
     # ------------------------------------------------------------ planejados (não simulados)
     planned = {
-        ("POST", "/v1/knowledge/import"): "F3", ("POST", "/v1/knowledge/search"): "F3",
-        ("GET", "/v1/memory"): "F3", ("POST", "/v1/memory"): "F3",
         ("GET", "/v1/agents"): "F4", ("POST", "/v1/tasks"): "F4", ("POST", "/v1/tools/execute"): "F4",
         ("POST", "/v1/approvals/{approval_id}/decision"): "F4",
         ("GET", "/v1/automations"): "F6", ("POST", "/v1/automations"): "F6",

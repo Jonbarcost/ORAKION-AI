@@ -190,6 +190,12 @@ def _run_stream(ctx, text, session_id, mode, quiet=False, seed=None) -> tuple[di
             print(f"[roteamento: {ev['reason']}]", file=sys.stderr)
         elif t == "reasoning" and not quiet:
             print(f"\r[raciocinando… {ev['chars']} caracteres]", end="", file=sys.stderr, flush=True)
+        elif t == "context" and not quiet:
+            cites = ", ".join(f"{c['label']}={c['title']}" for c in ev["citations"])
+            print(f"[contexto: {len(ev['memories'])} memória(s); documentos: {cites or 'nenhum'}]", file=sys.stderr)
+        elif t == "verification" and not quiet:
+            extra = f" inválidas={ev['invalid']}" if ev["invalid"] else ""
+            print(f"\n[verificação de citações: {ev['status']}; citadas={ev['cited']}{extra}]", file=sys.stderr)
         elif t == "error":
             print(f"\n[erro {ev['code']}] {ev['message']}", file=sys.stderr)
             done = ev
@@ -243,6 +249,61 @@ def cmd_chat(args) -> int:
                 continue
             print("orakion › ", end="", flush=True)
             _, sid = _run_stream(ctx, line, sid, mode)
+        return 0
+    finally:
+        ctx.close()
+
+
+def cmd_memory(args) -> int:
+    from orakion.storage.db import LOCAL_USER_ID as U
+
+    ctx = _ctx(args)
+    try:
+        c = args.memory_cmd
+        if c == "add":
+            m = ctx.memory.remember(U, args.text, kind=args.kind, scope=args.scope, session_id=args.session)
+            print(f"Memorizado: {m['id']} [{m['kind']}/{m['scope']}]")
+        elif c in ("list", "search"):
+            rows = ctx.memory.list(U) if c == "list" else ctx.memory.search(U, args.query)
+            for m in rows:
+                print(f"{m['id']}  [{m['kind']}/{m['scope']}]  {m['content']}")
+            if not rows:
+                print("Nenhuma memória.")
+        elif c == "update":
+            m = ctx.memory.update(args.id, U, args.text)
+            print(f"Atualizado: {m['id']} (substitui {args.id})")
+        elif c == "forget":
+            ctx.memory.forget(args.id, U)
+            print(f"Esquecido (conteúdo apagado): {args.id}")
+        return 0
+    finally:
+        ctx.close()
+
+
+def cmd_docs(args) -> int:
+    from orakion.storage.db import LOCAL_USER_ID as U
+
+    ctx = _ctx(args)
+    try:
+        c = args.docs_cmd
+        if c == "ingest":
+            for path in args.paths:
+                d = ctx.knowledge.ingest_file(U, path)
+                tag = " (já indexado)" if d.get("duplicate") else ""
+                print(f"{d['id']}  {d['title']}  {d['chunk_count']} fragmentos{tag}")
+        elif c == "list":
+            for d in ctx.knowledge.list(U):
+                print(f"{d['id']}  {d['title']}  {d['chunk_count']} fragmentos  {d['size_bytes']} bytes")
+        elif c == "search":
+            hits = ctx.knowledge.retrieve(U, args.query, k=args.k)
+            for h in hits:
+                where = h.title + (f" › {h.heading}" if h.heading else "")
+                print(f"[{h.label}] {where} (fragmento {h.ord}, termos={h.matched})\n{h.content}\n")
+            if not hits:
+                print("Nenhum trecho relevante.")
+        elif c == "remove":
+            ctx.knowledge.remove(args.id, U)
+            print(f"Documento removido do índice: {args.id}")
         return 0
     finally:
         ctx.close()
@@ -476,6 +537,31 @@ def build_parser() -> argparse.ArgumentParser:
     sx.add_argument("--format", choices=["md", "json"], default="md")
     sx.add_argument("--output")
     s.set_defaults(fn=cmd_sessions)
+
+    mem = sub.add_parser("memory", help="Memória persistente (explícita, auditada)")
+    mems = mem.add_subparsers(dest="memory_cmd", required=True)
+    ma = mems.add_parser("add")
+    ma.add_argument("text")
+    ma.add_argument("--kind", default="fact", choices=["fact", "preference", "instruction", "note"])
+    ma.add_argument("--scope", default="user", choices=["user", "workspace", "session"])
+    ma.add_argument("--session")
+    mems.add_parser("list")
+    mems.add_parser("search").add_argument("query")
+    mu = mems.add_parser("update")
+    mu.add_argument("id")
+    mu.add_argument("text")
+    mems.add_parser("forget").add_argument("id")
+    mem.set_defaults(fn=cmd_memory)
+
+    dc = sub.add_parser("docs", help="Base documental local (RAG com citações)")
+    dcs = dc.add_subparsers(dest="docs_cmd", required=True)
+    dcs.add_parser("ingest").add_argument("paths", nargs="+")
+    dcs.add_parser("list")
+    dq = dcs.add_parser("search")
+    dq.add_argument("query")
+    dq.add_argument("-k", type=int, default=4)
+    dcs.add_parser("remove").add_argument("id")
+    dc.set_defaults(fn=cmd_docs)
 
     rt = sub.add_parser("route", help="Explica qual modelo seria escolhido para um pedido (sem executar)")
     rt.add_argument("text")

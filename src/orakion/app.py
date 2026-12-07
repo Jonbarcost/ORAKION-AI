@@ -23,6 +23,8 @@ from orakion.inference.base import CancelToken, ChatEngine, ChatMessage, Generat
 from orakion.inference.llamacpp import LlamaServerEngine
 from orakion.inference.planner import HardwareBudget
 from orakion.inference.pool import ModelPool
+from orakion.knowledge.store import KnowledgeStore
+from orakion.memory.store import MemoryStore
 from orakion.model_manager.catalog import ModelCatalog
 from orakion.storage.db import Database, open_database
 
@@ -110,6 +112,8 @@ class AppContext:
     chat: ChatService
     recovered_tasks: list[str]
     pool: ModelPool | None = None
+    memory: MemoryStore | None = None
+    knowledge: KnowledgeStore | None = None
 
     def close(self) -> None:
         try:
@@ -157,10 +161,12 @@ def create_app_context(home: Path | None = None, *, engine: ChatEngine | None = 
     pool = ModelPool(factory, ram_budget_gib=max(1.0, total_ram - SYSTEM_RESERVE_GIB), vram_budget_gib=vram_budget,
                      max_resident=cfg.engine.max_resident)
     eng = EngineFacade(pool, probe)
+    memory = MemoryStore(db, audit)
+    knowledge = KnowledgeStore(db, audit)
     chat = ChatService(catalog=catalog, pool=pool, sessions=sessions, tasks=tasks, audit=audit,
                        ctx_size=cfg.engine.ctx_size, budget_provider=lambda: hardware_budget(gpu),
-                       manual_routing=cfg.routing_mode == "manual")
+                       manual_routing=cfg.routing_mode == "manual", memory=memory, knowledge=knowledge)
     audit.record(actor="system", action="system.started",
                  detail={"version": __version__, "recovered_tasks": len(recovered),
                          "egress_blocked": network.guard_active()})
-    return AppContext(cfg, db, audit, catalog, sessions, tasks, eng, chat, recovered, pool)
+    return AppContext(cfg, db, audit, catalog, sessions, tasks, eng, chat, recovered, pool, memory, knowledge)

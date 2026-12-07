@@ -66,3 +66,21 @@ def test_health_and_audit(c):
     assert {x["name"] for x in h["checks"]} >= {"database", "audit_chain", "engine", "model"}
     a = c.get("/v1/audit", headers=H).json()
     assert a["chain_ok"] is True
+
+
+def test_memory_and_knowledge_contract(c):
+    r = c.post("/v1/memory", json={"content": "Prefiro respostas objetivas.", "kind": "preference"}, headers=H)
+    assert r.status_code == 201 and r.json()["kind"] == "preference"
+    mid = r.json()["id"]
+    assert [m["id"] for m in c.get("/v1/memory", headers=H).json()["data"]] == [mid]
+    r = c.post("/v1/memory", json={"content": "token: abc123def456"}, headers=H)
+    assert r.status_code == 403 and r.json()["error"]["code"] == "ORK_POLICY_DENIED"
+    assert c.delete(f"/v1/memory/{mid}", headers=H).status_code == 204
+    assert c.get("/v1/memory", headers=H).json()["data"] == []
+
+    d = c.post("/v1/knowledge/import", json={"title": "Manual", "text": "A bomba P-7 opera a 3 bar."}, headers=H)
+    assert d.status_code == 201 and d.json()["chunk_count"] == 1
+    hits = c.post("/v1/knowledge/search", json={"query": "pressão de operação da bomba P-7"}, headers=H).json()
+    assert hits["data"][0]["label"] == "D1" and "3 bar" in hits["data"][0]["content"]
+    assert c.delete(f"/v1/knowledge/{d.json()['id']}", headers=H).status_code == 204
+    assert c.get("/v1/knowledge", headers=H).json()["data"] == []
