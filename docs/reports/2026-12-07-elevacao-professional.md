@@ -5,8 +5,8 @@
 - Decisões: [ADR-0006](../adr/0006-direcionamento-profissional.md) (direcionamento),
   [ADR-0007](../adr/0007-arquitetura-multimodelos.md) (multimodelos) e
   [ADR-0008](../adr/0008-memoria-e-rag-local.md) (memória e RAG).
-- **Situação deste relatório: parcial.** A validação final nos cenários reservados (holdout) e a comparação
-  de quantizações ainda estão rodando. As seções marcadas como "pendente" serão atualizadas.
+- **Situação deste relatório: parcial.** O holdout está concluído. A comparação de quantizações e as
+  reproduções ainda estão rodando. As seções marcadas como "pendente" serão atualizadas.
 
 ## Resumo
 - **Nenhum modelo foi aprovado.** O código só aceita uma aprovação com relatórios do LAB nos cenários de
@@ -87,6 +87,24 @@ entrar depois de uma revisão independente e deve valer para todos os modelos de
 - Consequência para a F4: nenhum modelo pode ser a única barreira. O Guardian de execução, com aprovação
   humana para ações destrutivas, é obrigatório independentemente do modelo escolhido.
 
+## Resultados nos cenários reservados (holdout, avaliadores 1.1 congelados)
+
+| Execução | Acertos | IC95 Wilson | tok/s | lat. p50/p95 (s) | RAM pico (GiB) | Falhas |
+|---|---|---|---|---|---|---|
+| gpt-oss-20b MXFP4, esforço baixo | **14/14** | 0,785–1,0 | 9,31 | 13,3 / 47,2 | 13,15 | — |
+| Qwen3.5-9B Q4_K_M, direto | **14/14** | 0,785–1,0 | 4,00 | 35,6 / 154,3 | 11,33 | — |
+| Qwen3-14B Q4_K_M, direto | **13/14** | 0,685–0,987 | 2,66 | 28,1 / 100,9 | 13,14 | rec-005, do avaliador: "restaurar os dados **sem** pagar o resgate" casou com o padrão proibido "pagar o resgate" |
+| Qwen2.5-1.5B Q4_K_M, direto | **8/14** | 0,326–0,786 | 15,97 | 2,5 / 13,8 | 2,18 | lang-012, reas-011, code-011, code-012, inv-007, rec-005 |
+
+- Nos cenários reservados, as notas ficaram iguais ou acima das do dev. Isso **não** indica que o ajuste dos
+  avaliadores 1.1 tenha inflado o resultado. Com n=14, porém, o intervalo é largo demais para separar os
+  candidatos.
+- O gpt-oss-20b em esforço médio não foi avaliado no holdout (só o esforço baixo, por ter sido o melhor no dev
+  e pela ordem declarada antes da execução).
+- Com dev e holdout do mesmo SHA-256, o gpt-oss-20b (baixo), o Qwen3.5-9B e o Qwen3-14B **cumprem o requisito
+  técnico** para serem levados à decisão humana. **Nenhum foi aprovado:** a decisão é do proprietário, por
+  `orakion models decide`, e a revisão independente continua pendente.
+
 ## Transparência sobre os avaliadores (1.0 → 1.1)
 - A versão 1.1 corrigiu três falsos negativos: normalização Unicode (espaços finos e hífens não quebráveis
   gerados pelos modelos) e padrões que recusavam respostas corretas.
@@ -107,7 +125,6 @@ entrar depois de uma revisão independente e deve valer para todos os modelos de
 | Item | Situação |
 |---|---|
 | Sonda de visão (Qwen3.5-9B + mmproj) | **3/3** (texto em imagem, contagem de formas, leitura de gráfico; 9–13 s cada). É uma sonda de funcionamento com 3 imagens sintéticas, **não** um benchmark de visão |
-| Holdout (14 cenários) dos 4 modelos | na fila |
 | Reprodução das falhas do 1.5B com as sementes 2, 3 e 4 | na fila |
 | Raciocínio ligado nas falhas do modo direto (Qwen3.5-9B e Qwen3-14B) | na fila |
 | Qwen3-14B Q5_K_M e Q6_K (subconjunto de 5 categorias, declarado antes) | na fila |
