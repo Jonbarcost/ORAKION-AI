@@ -174,14 +174,14 @@ class KnowledgeStore:
                   len(files) >= MAX_DIR_FILES}
         for n, f in enumerate(files, 1):
             if progress:
-                progress(str(f.relative_to(root)), n, len(files))
+                progress(f.relative_to(root).as_posix(), n, len(files))
             try:
-                d = self.ingest_file(user_id, f, title=str(f.relative_to(root)), workspace_id=workspace_id,
+                d = self.ingest_file(user_id, f, title=f.relative_to(root).as_posix(), workspace_id=workspace_id,
                                      collection=root.name)
                 (report["duplicates"] if d.get("duplicate") else report["indexed"]).append(
-                    {"file": str(f.relative_to(root)), "id": d["id"], "chunks": d["chunk_count"]})
+                    {"file": f.relative_to(root).as_posix(), "id": d["id"], "chunks": d["chunk_count"]})
             except OrakionError as e:
-                report["failed"].append({"file": str(f.relative_to(root)), "error": e.message})
+                report["failed"].append({"file": f.relative_to(root).as_posix(), "error": e.message})
         self.audit.record(actor=user_id, action="knowledge.ingest_dir", detail={
             "directory": str(root), "indexed": len(report["indexed"]), "failed": len(report["failed"])})
         return report
