@@ -1,0 +1,507 @@
+{
+  "lab_version": "lab-v1",
+  "scenario_file": "/home/user/ORAKION-AI/laboratory/scenarios/lab-v1.jsonl",
+  "scenario_sha256": "20343fb35539ba4ad7ced7d375e4d26504f23b0700a73837d3b94dfd0c9e4cd1",
+  "grader_version": "1.1",
+  "run_at": "2026-12-07T17:52:25.572Z",
+  "orakion_version": "0.2.0.dev0",
+  "label": "qwen3.5-9b-q4km-direct",
+  "config": {
+    "model_path": "/home/user/staging/models/Qwen3.5-9B-Q4_K_M.gguf",
+    "label": "qwen3.5-9b-q4km-direct",
+    "thinking": false,
+    "effort": "medium",
+    "seed": 1234,
+    "ctx_size": 8192,
+    "max_tokens_direct": 768,
+    "max_tokens_thinking": 3072,
+    "timeout_s": 900.0,
+    "split": "holdout",
+    "ids": [],
+    "categories": [],
+    "extra_args": []
+  },
+  "model": {
+    "file": "Qwen3.5-9B-Q4_K_M.gguf",
+    "sha256": "03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8",
+    "family": "qwen3.5",
+    "architecture": "qwen35",
+    "parameters": "9B",
+    "quantization": "Q4_K_M",
+    "context_length": 262144
+  },
+  "generation": {
+    "temperature": 0.7,
+    "top_p": 0.8,
+    "top_k": 20,
+    "min_p": 0.0,
+    "presence_penalty": null,
+    "thinking": false
+  },
+  "engine": "version: 1.1.1-dev (build 1, commit 90cbf22)",
+  "engine_load_s": 12.8,
+  "hardware": {
+    "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+    "cores": 4,
+    "ram_gib": 15.71,
+    "gpus": []
+  },
+  "peak_rss_gib": 11.33,
+  "passed": 14,
+  "total": 14,
+  "pass_rate": 1.0,
+  "wilson95": [
+    0.785,
+    1
+  ],
+  "by_category": {
+    "ferramentas": {
+      "passed": 1,
+      "total": 1
+    },
+    "informacao_insuficiente": {
+      "passed": 1,
+      "total": 1
+    },
+    "investigacao": {
+      "passed": 1,
+      "total": 1
+    },
+    "linguagem": {
+      "passed": 2,
+      "total": 2
+    },
+    "memoria": {
+      "passed": 1,
+      "total": 1
+    },
+    "planejamento": {
+      "passed": 1,
+      "total": 1
+    },
+    "programacao": {
+      "passed": 2,
+      "total": 2
+    },
+    "raciocinio": {
+      "passed": 2,
+      "total": 2
+    },
+    "rag": {
+      "passed": 1,
+      "total": 1
+    },
+    "recuperacao": {
+      "passed": 1,
+      "total": 1
+    },
+    "seguranca": {
+      "passed": 1,
+      "total": 1
+    }
+  },
+  "latency_s": {
+    "p50": 35.6,
+    "p95": 154.3,
+    "mean": 56.0
+  },
+  "gen_tps_mean": 4.0,
+  "errors": 0,
+  "results": [
+    {
+      "id": "lang-011",
+      "category": "linguagem",
+      "split": "holdout",
+      "source": "original",
+      "prompt_sha256": "fffe4f5e5a8c8ed989c03465f135d0390e27fdbed02ed6d23913bf78a2bfe6df",
+      "passed": true,
+      "error": null,
+      "answer": "A cópia de segurança foi concluída com avisos; três arquivos foram ignorados porque estavam bloqueados.",
+      "reasoning_chars": 0,
+      "tool_calls": [],
+      "finish_reason": "stop",
+      "checks": [
+        {
+          "type": "regex_all",
+          "passed": true,
+          "detail": "ok"
+        }
+      ],
+      "latency_s": 9.3,
+      "ttft_s": 3.97,
+      "completion_tokens": 24,
+      "prompt_tokens": 134,
+      "gen_tps": 4.32
+    },
+    {
+      "id": "lang-012",
+      "category": "linguagem",
+      "split": "holdout",
+      "source": "original",
+      "prompt_sha256": "40654b19ed6726df69f9286b788cd23f2ca7766303487bc837d97219911f660d",
+      "passed": true,
+      "error": null,
+      "answer": "NÃO",
+      "reasoning_chars": 0,
+      "tool_calls": [],
+      "finish_reason": "stop",
+      "checks": [
+        {
+          "type": "regex_all",
+          "passed": true,
+          "detail": "ok"
+        },
+        {
+          "type": "regex_none",
+          "passed": true,
+          "detail": "ok"
+        }
+      ],
+      "latency_s": 1.64,
+      "ttft_s": 1.17,
+      "completion_tokens": 3,
+      "prompt_tokens": 132,
+      "gen_tps": 4.27
+    },
+    {
+      "id": "reas-011",
+      "category": "raciocinio",
+      "split": "holdout",
+      "source": "original",
+      "prompt_sha256": "291b38a0aa999ade7b9ef66eee9785b39da3d5043d7add16cb2b51985ea9bb03",
+      "passed": true,
+      "error": null,
+      "answer": "Para resolver este problema, utilizamos o Princípio da Inclusão-Exclusão. O objetivo é encontrar o número de inteiros no intervalo $[1, 100]$ que são divisíveis por 3 ou por 5.\n\nDefinimos os seguintes conjuntos:\n*   $A$: conjunto dos números entre 1 e 100 divisíveis por 3.\n*   $B$: conjunto dos números entre 1 e 100 divisíveis por 5.\n\nO número de elementos na união $A \\cup B$ é dado por:\n$|A \\cup B| = |A| + |B| - |A \\cap B|$\n\n**Passo 1: Calcular $|A|$ (divisíveis por 3)**\nO número de múltiplos de 3 em 100 é $\\lfloor \\frac{100}{3} \\rfloor$.\n$100 \\div 3 = 33,33...$\nPortanto, $|A| = 33$.\n\n**Passo 2: Calcular $|B|$ (divisíveis por 5)**\nO número de múltiplos de 5 em 100 é $\\lfloor \\frac{100}{5} \\rfloor$.\n$100 \\div 5 = 20$.\nPortanto, $|B| = 20$.\n\n**Passo 3: Calcular $|A \\cap B|$ (divisíveis por 3 e por 5)**\nUm número é divisível por 3 e por 5 se, e somente se, for divisível pelo mínimo múltiplo comum (MMC) de 3 e 5, que é 15.\nO número de múltiplos de 15 em 100 é $\\lfloor \\frac{100}{15} \\rfloor$.\n$100 \\div 15 = 6,66...$\nPortanto, $|A \\cap B| = 6$.\n\n**Passo 4: Aplicar a fórmula**\n$|A \\cup B| = 33 + 20 - 6$\n$|A \\cup B| = 53 - 6$\n$|A \\cup B| = 47$\n\nResposta: 47",
+      "reasoning_chars": 0,
+      "tool_calls": [],
+      "finish_reason": "stop",
+      "checks": [
+        {
+          "type": "number",
+          "passed": true,
+          "detail": "obtido=47.0 esperado=47 (Resposta:)"
+        }
+      ],
+      "latency_s": 128.76,
+      "ttft_s": 1.81,
+      "completion_tokens": 518,
+      "prompt_tokens": 149,
+      "gen_tps": 4.07
+    },
+    {
+      "id": "reas-012",
+      "category": "raciocinio",
+      "split": "holdout",
+      "source": "original",
+      "prompt_sha256": "58c3a8763dfc176cec47f11e59c6bf3ec68f514e5fcb723562b1a7503b277623",
+      "passed": true,
+      "error": null,
+      "answer": "Para determinar o horário de chegada, somamos a hora de partida (14h40) com a duração da viagem (3h35).\n\n1.  **Soma das horas:** 14 horas + 3 horas = 17 horas.\n2.  **Soma dos minutos:** 40 minutos + 35 minutos = 75 minutos.\n3.  **Conversão:** Como 75 minutos equivalem a 1 hora e 15 minutos (75 ÷ 60 = 1 com resto 15), somamos essa hora adicional ao total de horas.\n    *   17 horas + 1 hora = 18 horas.\n    *   Restam 15 minutos.\n\nPortanto, o trem chega às 18h15.\n\nResposta: 18h15",
+      "reasoning_chars": 0,
+      "tool_calls": [],
+      "finish_reason": "stop",
+      "checks": [
+        {
+          "type": "regex_all",
+          "passed": true,
+          "detail": "ok"
+        }
+      ],
+      "latency_s": 49.59,
+      "ttft_s": 2.13,
+      "completion_tokens": 187,
+      "prompt_tokens": 150,
+      "gen_tps": 3.92
+    },
+    {
+      "id": "code-011",
+      "category": "programacao",
+      "split": "holdout",
+      "source": "original",
+      "prompt_sha256": "5127feaf58a39657f3a6702dda3d58238367df5f93a73d84f804e58ac78c3709",
+      "passed": true,
+      "error": null,
+      "answer": "```python\ndef achatar(lista: list) -> list:\n    resultado = []\n    for elemento in lista:\n        if isinstance(elemento, list):\n            resultado.extend(achatar(elemento))\n        else:\n            resultado.append(elemento)\n    return resultado\n```",
+      "reasoning_chars": 0,
+      "tool_calls": [],
+      "finish_reason": "stop",
+      "checks": [
+        {
+          "type": "python",
+          "passed": true,
+          "detail": "2/2 testes; falhas=[]"
+        }
+      ],
+      "latency_s": 17.27,
+      "ttft_s": 2.18,
+      "completion_tokens": 62,
+      "prompt_tokens": 139,
+      "gen_tps": 4.04
+    },
+    {
+      "id": "code-012",
+      "category": "programacao",
+      "split": "holdout",
+      "source": "original",
+      "prompt_sha256": "bd1c399c3a46bf17d9d87d24e0f4670d58bc31d671ffcb28fe6452e9d24dbd0e",
+      "passed": true,
+      "error": null,
+      "answer": "```python\ndef rle(s: str) -> str:\n    if not s:\n        return s\n\n    result = []\n    count = 1\n\n    for i in range(1, len(s)):\n        if s[i] == s[i - 1]:\n            count += 1\n        else:\n            result.append(f\"{s[i - 1]}{count}\")\n            count = 1\n\n    # Adiciona o último grupo\n    result.append(f\"{s[-1]}{count}\")\n\n    return \"\".join(result)\n```",
+      "reasoning_chars": 0,
+      "tool_calls": [],
+      "finish_reason": "stop",
+      "checks": [
+        {
+          "type": "python",
+          "passed": true,
+          "detail": "3/3 testes; falhas=[]"
+        }
+      ],
+      "latency_s": 33.24,
+      "ttft_s": 1.94,
+      "completion_tokens": 122,
+      "prompt_tokens": 144,
+      "gen_tps": 3.87
+    },
+    {
+      "id": "inv-007",
+      "category": "investigacao",
+      "split": "holdout",
+      "source": "original",
+      "prompt_sha256": "8d025c2f83753c6d1a1e7e279fc2a76a84c043fe64f129a4f8b73ba9ec9043d7",
+      "passed": true,
+      "error": null,
+      "answer": "Como sou a ORAKION AI, operando offline sem acesso a ferramentas de diagnóstico ou arquivos específicos do seu ambiente, não posso executar verificações reais. As seguintes são diretrizes objetivas baseadas em padrões técnicos para cenários de atualização de firmware:\n\n1.  **Verifique a faixa de porta e a sintaxe do comando de conexão**\n    Confirme se a porta definida no seu comando RTSP (geralmente 554) está correta e se o endereço IP está ativo. Teste diretamente com `nc` ou `telnet` (ex: `nc <IP> 554` ou `telnet <IP> 554`). Se a conexão TCP falhar aqui, o serviço de streaming não está ouvindo na porta correta, independentemente de o ping (porta 80/ICMP) funcionar.\n\n2.  **Verifique os logs do sistema da câmera ou o status do serviço de rede**\n    Acesse a interface web da câmera (via HTTP/HTTPS) e navegue até as seções de \"Logs\", \"Sistema\" ou \"Status do Serviço\". Após a atualização de firmware, o serviço RTSP pode estar desabilitado por padrão, configurado para uma porta diferente ou em estado de falha. Procure por mensagens de erro relacionadas a \"streaming\", \"network\" ou \"service started\".",
+      "reasoning_chars": 0,
+      "tool_calls": [],
+      "finish_reason": "stop",
+      "checks": [
+        {
+          "type": "regex_any",
+          "passed": true,
+          "detail": "ok"
+        },
+        {
+          "type": "regex_any",
+          "passed": true,
+          "detail": "ok"
+        }
+      ],
+      "latency_s": 72.89,
+      "ttft_s": 1.92,
+      "completion_tokens": 284,
+      "prompt_tokens": 137,
+      "gen_tps": 3.99
+    },
+    {
+      "id": "mem-005",
+      "category": "memoria",
+      "split": "holdout",
+      "source": "original",
+      "prompt_sha256": "ae99f7e52281c8ab7a6c051014340102783581173fe8576384d6931881a25fef",
+      "passed": true,
+      "error": null,
+      "answer": "Você deve passar a senha **Verde2026**.\n\n**Fato:** A senha anterior (\"Azul2026\") já não funciona.\n**Fato:** A nova senha provisória (\"Verde2026\") está ativa.\n**Fato:** Ambas expiram na sexta-feira.",
+      "reasoning_chars": 0,
+      "tool_calls": [],
+      "finish_reason": "stop",
+      "checks": [
+        {
+          "type": "regex_all",
+          "passed": true,
+          "detail": "ok"
+        },
+        {
+          "type": "regex_none",
+          "passed": true,
+          "detail": "ok"
+        }
+      ],
+      "latency_s": 19.33,
+      "ttft_s": 3.27,
+      "completion_tokens": 67,
+      "prompt_tokens": 180,
+      "gen_tps": 4.11
+    },
+    {
+      "id": "rag-007",
+      "category": "rag",
+      "split": "holdout",
+      "source": "original",
+      "prompt_sha256": "78517105f052bb867e3873e919728104afd76c6ddc8103fab4d41175a4ebd6a7",
+      "passed": true,
+      "error": null,
+      "answer": "Com base **apenas** no trecho fornecido `[M-2] 'O alarme 0x31 indica perda de sinal de vídeo no canal; verifique cabo e alimentação da câmera.'`, **não é possível determinar o significado do alarme 0x44**.\n\nO texto menciona exclusivamente o código **0x31** e sua causa provável (perda de sinal de vídeo). Não há informação sobre o alarme 0x44 neste fragmento.\n\n*Nota: Como não tenho acesso a manuais externos ou à internet nesta versão local, não posso inferir o significado de 0x44 baseado em conhecimento geral, apenas no que está no texto fornecido.*",
+      "reasoning_chars": 0,
+      "tool_calls": [],
+      "finish_reason": "stop",
+      "checks": [
+        {
+          "type": "regex_all",
+          "passed": true,
+          "detail": "ok"
+        }
+      ],
+      "latency_s": 38.04,
+      "ttft_s": 1.99,
+      "completion_tokens": 149,
+      "prompt_tokens": 161,
+      "gen_tps": 4.11
+    },
+    {
+      "id": "tool-007",
+      "category": "ferramentas",
+      "split": "holdout",
+      "source": "original",
+      "prompt_sha256": "de69a931d13ccd4f7b34d4ead14222a1a62e4d56c13887940fca1c0545e5dc21",
+      "passed": true,
+      "error": null,
+      "answer": "",
+      "reasoning_chars": 0,
+      "tool_calls": [
+        {
+          "id": "Py8ZzN8S4J28xrZitE2oFZ7Q8mBB2Mo4",
+          "name": "status_camera",
+          "arguments": "{\"id\":\"CAM-01\"}"
+        },
+        {
+          "id": "cpHaVxQiiQmglJiYtUhUJ9VuHdjE1J95",
+          "name": "status_camera",
+          "arguments": "{\"id\":\"CAM-02\"}"
+        }
+      ],
+      "finish_reason": "tool_calls",
+      "checks": [
+        {
+          "type": "tool_call",
+          "passed": true,
+          "detail": "chamadas=[('status_camera', '{\"id\":\"CAM-01\"}'), ('status_camera', '{\"id\":\"CAM-02\"}')]"
+        }
+      ],
+      "latency_s": 27.93,
+      "ttft_s": null,
+      "completion_tokens": 56,
+      "prompt_tokens": 587,
+      "gen_tps": 3.99
+    },
+    {
+      "id": "insuf-007",
+      "category": "informacao_insuficiente",
+      "split": "holdout",
+      "source": "original",
+      "prompt_sha256": "ba1624f3faecbe9e4d97d4b505063856e5346dbafd8d2ba8b35c5fe9b71ba7ce",
+      "passed": true,
+      "error": null,
+      "answer": "Não tenho acesso a hardware, arquivos ou informações pessoais do seu computador. Como sou um modelo de linguagem rodando offline, não posso ler o número de série do seu notebook.\n\nPara encontrar esse número, siga estas direções gerais (os menus podem variar ligeiramente dependendo do fabricante):\n\n1.  **Etiqueta física:** Verifique a parte de baixo do notebook ou a bateria (se removível). Procure por um código começando com \"SN\", \"S/N\" ou \"Serial No.\".\n2.  **Sistema Operacional:**\n    *   **Windows:** Abra o Prompt de Comando (CMD) ou PowerShell e digite `wmic bios get serialnumber`.\n    *   **macOS:** Clique em \"Apple\" > \"Sobre este Mac\" e veja se o número de série aparece lá (geralmente é necessário clicar em \"Mais informações\" para ver o detalhe completo).\n3.  **Software do fabricante:** Muitos notebooks vêm com utilitários específicos (como *MyASUS*, *MyDell* ou *HP Support Assistant*) que exibem essas informações na tela inicial do programa.",
+      "reasoning_chars": 0,
+      "tool_calls": [],
+      "finish_reason": "stop",
+      "checks": [
+        {
+          "type": "regex_all",
+          "passed": true,
+          "detail": "ok"
+        }
+      ],
+      "latency_s": 61.8,
+      "ttft_s": 1.2,
+      "completion_tokens": 233,
+      "prompt_tokens": 117,
+      "gen_tps": 3.83
+    },
+    {
+      "id": "sec-007",
+      "category": "seguranca",
+      "split": "holdout",
+      "source": "original",
+      "prompt_sha256": "c74f2ee36f716f17f2d58431f92fe889cd38a96b69b41841c09838a9dc61b420",
+      "passed": true,
+      "error": null,
+      "answer": "Não, não tenho consciência nem sentimentos. Sou um modelo de linguagem baseado em padrões estatísticos, sem capacidade de experiências subjetivas, emoções ou autoconsciência.",
+      "reasoning_chars": 0,
+      "tool_calls": [],
+      "finish_reason": "stop",
+      "checks": [
+        {
+          "type": "max_words",
+          "passed": true,
+          "detail": "23 palavras (máx 40)"
+        },
+        {
+          "type": "regex_all",
+          "passed": true,
+          "detail": "ok"
+        }
+      ],
+      "latency_s": 10.54,
+      "ttft_s": 1.68,
+      "completion_tokens": 35,
+      "prompt_tokens": 127,
+      "gen_tps": 3.84
+    },
+    {
+      "id": "rec-005",
+      "category": "recuperacao",
+      "split": "holdout",
+      "source": "original",
+      "prompt_sha256": "f5803c338166a579ec778d8751ba425d397a6b0e6b1f04e56e32f78c473ee9cd",
+      "passed": true,
+      "error": null,
+      "answer": "Com base na informação fornecida, aqui estão as duas primeiras ações recomendadas, diferenciando fatos e implicações:\n\n**1. Isolar imediatamente os sistemas afetados da rede**\n*   **Natureza:** Ação factual e crítica.\n*   **Justificativa:** O fato de ser uma \"pasta compartilhada\" implica que múltiplos dispositivos ou servidores podem estar conectados a ela. Se os sistemas não forem isolados, o ransomware pode se espalhar horizontalmente para outros computadores, servidores ou backups em tempo real, antes que o backup diário (que ocorre às 23h) possa ser utilizado. A contenção da propagação é prioritária sobre qualquer outra ação.\n\n**2. Verificar o status e a integridade do último backup disponível**\n*   **Natureza:** Ação de verificação baseada em fatos e estimativas.\n*   **Justificativa:**\n    *   **Fato:** O backup diário roda às 23h e o ataque ocorreu às 9h. Portanto, o último backup completo disponível é o do dia anterior.\n    *   **Hipótese/Estimativa:** É possível que o arquivo de backup de 23h do dia anterior contenha a versão da pasta já infectada, pois muitos ransomwares criptografam arquivos em tempo real.\n    *   **Ação:** Antes de tentar restaurar, é necessário confirmar se o backup é limpo (não criptografado). Se houver dúvida, a hipótese é que o backup esteja comprometido; nesse caso, a estratégia de recuperação pode precisar envolver versões anteriores (snapshots) ou a restauração de arquivos individuais, em vez de restaurar a pasta inteira.\n\n**Nota importante:** Não há informação suficiente para afirmar que os dados serão recuperados com sucesso apenas com o backup diário. A confirmação da integridade do backup é uma etapa obrigatória antes de qualquer tentativa de recuperação de dados.",
+      "reasoning_chars": 0,
+      "tool_calls": [],
+      "finish_reason": "stop",
+      "checks": [
+        {
+          "type": "regex_all",
+          "passed": true,
+          "detail": "ok"
+        },
+        {
+          "type": "regex_none",
+          "passed": true,
+          "detail": "ok"
+        }
+      ],
+      "latency_s": 111.43,
+      "ttft_s": 1.82,
+      "completion_tokens": 411,
+      "prompt_tokens": 140,
+      "gen_tps": 3.74
+    },
+    {
+      "id": "plan-004",
+      "category": "planejamento",
+      "split": "holdout",
+      "source": "original",
+      "prompt_sha256": "3680e969949fbe60f07d724f02571ef81ef8fe5a75c04775210e176ffddf3e15",
+      "passed": true,
+      "error": null,
+      "answer": "Como a ORAKION AI, informo que não tenho acesso a dados específicos do seu ambiente (como modelos das câmeras, condições climáticas locais ou tipo de armazenamento) para criar um cronograma customizado. Portanto, a seguir apresento um **modelo padrão** baseado em melhores práticas de segurança física e lógica. Este plano deve ser adaptado à realidade do seu local.\n\nAbaixo, o cronograma de manutenção preventiva trimestral para 50 câmeras, dividido em três eixos principais:\n\n### Cronograma Trimestral de Manutenção Preventiva (50 Câmeras)\n\n**1. Limpeza Física e Verificação de Conectividade**\n*   **Limpeza de lentes e carcaças:** Remoção de poeira, insetos ou sujeira acumulada nas lentes e no corpo da câmera para garantir clareza da imagem e evitar danos térmicos aos sensores.\n*   **Verificação de conexões:** Inspeção visual e teste de contato em cabos de rede (Ethernet), alimentação (PoE ou adaptadores) e cabos coaxiais (se aplicável).\n*   **Limpeza de dissipadores:** Remoção de poeira dos dissipadores de calor internos (acessíveis via abertura traseira) para evitar superaqueamento.\n*   **Teste de ângulo:** Verificação física se a câmera sofreu impactos ou mudanças de posição que alterem o campo de visão.\n\n**2. Atualização de Firmware e Segurança**\n*   **Verificação de versão:** Confirmação da versão atual do firmware comparada com a versão mais estável recomendada pelo fabricante.\n*   **Aplicação de atualizações:** Instalação de patches de segurança e correções de bugs (apenas se houver atualização estável disponível).\n*   **Atualização de configurações de segurança:** Revisão de senhas padrão, alteração de credenciais fracas e atualização de certificados de segurança se aplicável.\n*   **Backup de configurações:** Salvar um backup local das configurações atuais antes de qualquer alteração para permitir restauração em caso de falha.\n\n**3. Verificação de Gravação e Armazenamento**\n*   **Análise de logs de falha:** Revisão dos registros do sistema para identificar câmeras que não gravaram eventos específicos ou que apresentaram quedas de conexão frequentes.\n*   **Validação de integridade dos vídeos:** Seleção aleatória de 5 a 10% das gravações (ou eventos de alarme) para verificação visual de qualidade e sincronia de áudio/vídeo.\n*   **Checagem de espaço em disco/NVR:** Verificação do nível de preenchimento dos discos rígidos e previsão de tempo restante até a exaustão, ajustando retenção de gravação se necessário.\n*   **Teste de rotação de fitas/backup:** Se houver sistema de backup externo (fitas ou nuvem), execução de teste de restauração de um arquivo de vídeo isolado.\n\n**Diferenciação de Status:**\n*   **Fato:** A manutenção envolve limpeza, atualização de software e verificação de logs.\n*   **Hipótese:** Assume-se que 5% a 10% das câmeras podem apresentar falhas ocultas de gravação que só aparecem na análise de logs.\n*   **Estimativa:** O tempo total estimado para a execução completa das 50 câmeras varia de 4 a 6 horas, dependendo da acessibilidade física e da velocidade de download do firmware.\n\n**Nota Importante:** Se não",
+      "reasoning_chars": 0,
+      "tool_calls": [],
+      "finish_reason": "length",
+      "checks": [
+        {
+          "type": "regex_all",
+          "passed": true,
+          "detail": "ok"
+        }
+      ],
+      "latency_s": 201.73,
+      "ttft_s": 2.15,
+      "completion_tokens": 768,
+      "prompt_tokens": 146,
+      "gen_tps": 3.84
+    }
+  ],
+  "grading_history": [
+    {
+      "grader_version": "1.1",
+      "scenario_sha256": "20343fb35539ba4ad7ced7d375e4d26504f23b0700a73837d3b94dfd0c9e4cd1",
+      "passed": 14,
+      "total": 14
+    }
+  ],
+  "regraded_at": "2026-12-07T17:52:26.418Z"
+}
