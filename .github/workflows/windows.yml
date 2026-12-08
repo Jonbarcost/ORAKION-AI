@@ -55,7 +55,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: build/engine-win
-          key: llama-win-${{ env.LLAMA_COMMIT }}-cpu-allvariants-v1
+          key: llama-win-${{ env.LLAMA_COMMIT }}-cpu-allvariants-nossl-v3
 
       - name: Compilar llama.cpp (commit fixado, CPU com variantes x86, sem libcurl)
         if: steps.llama-cache.outputs.cache-hit != 'true'
@@ -64,7 +64,7 @@ jobs:
           $actual = git -C llama-src rev-parse HEAD
           if ($actual -ne $env:LLAMA_COMMIT) { throw "commit $actual difere do fixado $env:LLAMA_COMMIT" }
           cmake -S llama-src -B llama-src/build -G "Visual Studio 17 2022" -A x64 `
-            -DLLAMA_CURL=OFF -DGGML_NATIVE=OFF -DGGML_BACKEND_DL=ON -DGGML_CPU_ALL_VARIANTS=ON `
+            -DLLAMA_CURL=OFF -DLLAMA_OPENSSL=OFF -DGGML_NATIVE=OFF -DGGML_BACKEND_DL=ON -DGGML_CPU_ALL_VARIANTS=ON `
             -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_SERVER=ON -DLLAMA_BUILD_TOOLS=ON
           cmake --build llama-src/build --config Release -j 4
           New-Item -ItemType Directory -Force build/engine-win | Out-Null
@@ -73,30 +73,42 @@ jobs:
           Copy-Item llama-src/LICENSE build/engine-win/LICENSE.llama.cpp.txt
           @{tag=$env:LLAMA_TAG; commit=$env:LLAMA_COMMIT; backend="cpu"; variants="GGML_CPU_ALL_VARIANTS"} | ConvertTo-Json | Out-File -Encoding utf8 build/engine-win/BUILD_INFO.json
 
-      - name: Runtime do Visual C++ junto do motor (Windows recém-instalado)
+      - name: Runtime do Visual C++ junto do motor e todas as DLLs resolvidas (Windows recém-instalado)
         run: |
-          # Um Windows recém-instalado não tem o Visual C++ Redistributable. As DLLs do runtime vão
-          # na pasta do motor (implantação local permitida pela Microsoft); a pasta do executável vem
-          # primeiro na ordem de busca de DLLs. Runtime estático não serve: com GGML_BACKEND_DL cada
-          # DLL teria um runtime próprio e o motor falha ao gerar texto.
+          # Um Windows recém-instalado não tem o Visual C++ Redistributable. As DLLs do runtime (CRT e OpenMP)
+          # vão na pasta do motor (implantação local permitida pela Microsoft); a pasta do executável vem
+          # primeiro na ordem de busca. Runtime estático não serve: com GGML_BACKEND_DL cada DLL teria um
+          # runtime próprio e o motor falha ao gerar texto.
           $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
           $vs = & $vswhere -latest -property installationPath
-          $crt = Get-ChildItem "$vs\VC\Redist\MSVC" -Directory | Sort-Object Name -Descending |
-            ForEach-Object { Get-ChildItem "$($_.FullName)\x64" -Directory -Filter "Microsoft.VC14*.CRT" -ErrorAction SilentlyContinue } |
-            Select-Object -First 1
-          if (-not $crt) { throw "pasta do runtime do Visual C++ não encontrada" }
-          "runtime: $($crt.FullName)"
-          Copy-Item "$($crt.FullName)\*.dll" build/engine-win/
+          $redist = Get-ChildItem "$vs\VC\Redist\MSVC" -Directory | Where-Object { Test-Path "$($_.FullName)\x64" } |
+            Sort-Object Name -Descending | Select-Object -First 1
+          foreach ($kind in "CRT", "OpenMP") {
+            $d = Get-ChildItem "$($redist.FullName)\x64" -Directory -Filter "Microsoft.VC14*.$kind" | Select-Object -First 1
+            if (-not $d) { throw "runtime do Visual C++ ($kind) não encontrado em $($redist.FullName)" }
+            "runtime ${kind}: $($d.FullName)"
+            Copy-Item "$($d.FullName)\*.dll" build/engine-win/
+          }
+          # Cada DLL importada pelo motor precisa estar na pasta do motor ou ser do próprio Windows.
+          # A lista é fechada: a máquina da CI tem muita coisa instalada que um Windows novo não tem.
+          $system = @("kernel32","user32","gdi32","advapi32","shell32","ole32","oleaut32","ws2_32","bcrypt",
+            "crypt32","ntdll","shlwapi","secur32","dbghelp","version","winmm","psapi","iphlpapi","userenv",
+            "rpcrt4","ucrtbase","comdlg32","setupapi","dxgi","d3d11","d3d12","opengl32","mswsock","powrprof",
+            "cfgmgr32","wintrust","imagehlp","normaliz","combase","msvcrt","sspicli","ncrypt","dnsapi","winhttp")
           $dumpbin = & $vswhere -latest -find "VC\Tools\MSVC\**\bin\Hostx64\x64\dumpbin.exe" | Select-Object -First 1
           $local = (Get-ChildItem build/engine-win -Filter *.dll).Name | ForEach-Object { $_.ToLower() }
           $missing = @()
           foreach ($f in Get-ChildItem build/engine-win -Include *.exe,*.dll -Recurse) {
             $deps = & $dumpbin /nologo /dependents $f.FullName | ForEach-Object { $_.Trim().ToLower() } |
-              Where-Object { $_ -match '^(msvcp|vcruntime|concrt)[\w]*\.dll$' }
-            foreach ($d in $deps) { if ($local -notcontains $d) { $missing += "$($f.Name) -> $d" } }
+              Where-Object { $_ -match '^[\w.-]+\.dll$' }
+            foreach ($d in $deps) {
+              $base = $d -replace '\.dll$', ''
+              if ($local -contains $d -or $system -contains $base -or $d -like "api-ms-win-*" -or $d -like "ext-ms-*") { continue }
+              $missing += "$($f.Name) -> $d"
+            }
           }
-          if ($missing) { $missing; throw "DLL do runtime do Visual C++ ausente na pasta do motor" }
-          "runtime do Visual C++ completo na pasta do motor: $($local -join ', ')"
+          if ($missing) { $missing; throw "DLL importada pelo motor que não está na pasta do motor nem é do Windows" }
+          "todas as DLLs importadas pelo motor estão resolvidas ($($local.Count) DLLs locais)"
 
       - name: Motor executa no Windows
         run: |
@@ -128,7 +140,7 @@ jobs:
           $ver = python -c "import orakion; print(orakion.__version__)"
           $nsis = if (Get-Command makensis -ErrorAction SilentlyContinue) { "makensis" } else { "${env:ProgramFiles(x86)}\NSIS\makensis.exe" }
           if (-not (Test-Path $nsis) -and $nsis -ne "makensis") { choco install nsis -y --no-progress; $nsis = "${env:ProgramFiles(x86)}\NSIS\makensis.exe" }
-          & $nsis /V3 "/DVERSION=$ver" "/DDIST=$PWD\dist\ORAKION" "/DOUTFILE=$PWD\dist\ORAKION-AI-Professional-$ver-Setup.exe" packaging\windows\installer.nsi
+          & $nsis /INPUTCHARSET UTF8 /V3 "/DVERSION=$ver" "/DDIST=$PWD\dist\ORAKION" "/DOUTFILE=$PWD\dist\ORAKION-AI-Professional-$ver-Setup.exe" packaging\windows\installer.nsi
           Get-FileHash dist\*-Setup.exe -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  $(Split-Path $_.Path -Leaf)" } | Out-File -Encoding ascii dist\SHA256SUMS.txt
           Get-Content dist\SHA256SUMS.txt
 

@@ -1,4 +1,4 @@
-; ORAKION AI Professional — instalador Windows 11 x64 (NSIS 3, Modern UI 2)
+﻿; ORAKION AI Professional — instalador Windows 11 x64 (NSIS 3, Modern UI 2)
 ; Instalação por usuário (sem privilégios de administrador): não altera o sistema fora do perfil do usuário.
 ; Etapas: 1 compatibilidade · 2 diretório · 3 componentes · 4 integridade · 5 modelos · 6 inicialização · 7 conclusão
 ;

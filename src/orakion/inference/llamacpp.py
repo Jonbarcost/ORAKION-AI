@@ -37,6 +37,24 @@ def _free_port() -> int:
         return s.getsockname()[1]
 
 
+# Códigos NTSTATUS comuns quando um executável não consegue nem iniciar no Windows.
+_WIN_EXIT = {
+    0xC0000135: "DLL não encontrada",
+    0xC000007B: "DLL de arquitetura incompatível",
+    0xC0000139: "função ausente numa DLL",
+    0xC000001D: "instrução de CPU não suportada",
+    0xC0000005: "violação de acesso",
+}
+
+
+def describe_exit_code(code: int) -> str:
+    """Descreve o código de saída do motor; no Windows, traduz os NTSTATUS de falha ao iniciar."""
+    u = code & 0xFFFFFFFF
+    if u in _WIN_EXIT:
+        return f"o motor encerrou com 0x{u:08X}: {_WIN_EXIT[u]}"
+    return f"o motor encerrou com código {code}"
+
+
 class LlamaServerEngine:
     name = "llama.cpp/llama-server"
 
@@ -66,7 +84,10 @@ class LlamaServerEngine:
             try:
                 out = subprocess.run([str(self.binary), "--version"], capture_output=True, text=True, timeout=20)
                 txt = (out.stdout + out.stderr).strip().splitlines()
-                self._version = next((ln for ln in txt if ln.startswith("version")), txt[0] if txt else "?")
+                if out.returncode != 0:
+                    self._version = f"indisponível ({describe_exit_code(out.returncode)})"
+                else:
+                    self._version = next((ln for ln in txt if ln.startswith("version")), txt[0] if txt else "?")
             except (OSError, subprocess.SubprocessError) as e:
                 self._version = f"indisponível ({e})"
         return self._version
