@@ -1,0 +1,25 @@
+# Pacote de modelos (§5): conferência dos GGUF baixados nesta máquina (2026-12-08)
+# Pasta de origem: C:\ORAKION-Teste\modelos (download feito pelo proprietário, fora desta sessão)
+# Comando: orakion.exe instalado (build f6e2224) pack build C:\ORAKION-Teste\ORAKION-Modelos --source C:\ORAKION-Teste\modelos <4 manifestos>
+# Resultado: código 1 em 31,7 s, "[erro ORK_MODEL_INTEGRITY] gpt-oss-20b-MXFP4.gguf: tamanho ou SHA-256 diverge do manifesto".
+# Nenhum pacote foi criado (sem pack.json); pack verify: código 1, "falta pack.json".
+
+## SHA-256 local (Get-FileHash) x manifesto x Hugging Face (API paths-info, expand=true, campo lfs.oid)
+arquivo                             bytes        local                                                             manifesto / HF (revisão fixada e main)                            resultado
+gpt-oss-20b-MXFP4.gguf              12109566624  ba93fd264dcca1d1692f7f235d2bfdeed293f5b3cba75d29dd6442497673a9cd  27cd6c432c7672cb812a92f611cf3ba7bbc35928262bb1e1253ff4ee6ae35901  DIVERGE
+Qwen3.5-9B-Q4_K_M.gguf              5680522464   fc35ff44ff66d7bfddf56ac029f2754164244e8debe034c84e61b12a15eb70af  03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8  DIVERGE
+mmproj-F16.gguf                     918166080    f70dc3509053962b0d0d3ee8a7eacebf5d60aa560cad78254ae8698516ae029f  f70dc3509053962b0d0d3ee8a7eacebf5d60aa560cad78254ae8698516ae029f  confere
+qwen2.5-1.5b-instruct-q4_k_m.gguf   1117320736   6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e  6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e  confere
+Qwen3-Embedding-0.6B-Q8_0.gguf      639150592    06507c7b42688469c4e7298b0a1e16deff06caf291cf0a5b278c308249c3e439  06507c7b42688469c4e7298b0a1e16deff06caf291cf0a5b278c308249c3e439  confere
+
+# Hugging Face (consulta de 2026-12-08):
+#   ggml-org/gpt-oss-20b-GGUF @41e8a94 (fixada) e @main: oid 27cd6c43…, 12109566624 bytes, último commit do arquivo b97cbb2 (2026-07-16)
+#   unsloth/Qwen3.5-9B-GGUF @3885219 (fixada) e @main: oid 03b74727…, 5680522464 bytes, último commit do arquivo 99a1b21 (2026-03-02)
+#   => a origem não mudou; os manifestos estão corretos; os arquivos locais estão corrompidos.
+
+## Varredura de blocos de 1 MiB compostos só de zeros (faixas em MiB a partir do início)
+gpt-oss-20b-MXFP4.gguf             : 11549 blocos; 73 zerados; faixas 1746-1761, 1832-1851, 2872-2884, 4567-4579, 4713-4723
+Qwen3.5-9B-Q4_K_M.gguf             : 5418 blocos; 8 zerados; faixa 2853-2860
+qwen2.5-1.5b-instruct-q4_k_m.gguf  : 1066 blocos; 0 zerados (controle: arquivo íntegro)
+# Interpretação: o tamanho final está certo, mas há trechos não gravados no meio. Esse é o padrão de um download
+# segmentado ou retomado em que alguns segmentos falharam. A correção é baixar de novo esses dois arquivos.

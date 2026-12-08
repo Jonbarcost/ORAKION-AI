@@ -142,9 +142,24 @@ As mensagens da etapa 1 nesta máquina estão na captura `05-`:
 As capturas abrangem só a janela do instalador e foram feitas por `shot-installer.ps1`. O script fecha o
 instalador na tela de compatibilidade, antes de qualquer alteração no sistema.
 
-## 6. Próximos passos
-1. Montar e verificar o pacote com o `orakion.exe` instalado (§5), assim que o proprietário avisar que o download
-   terminou.
+## 6. Pacote de modelos (§5): recusado por integridade
+- **Comando:** `pack build` com o `orakion.exe` instalado (build `f6e2224`) e os 4 manifestos.
+- **Resultado:** código 1, `ORK_MODEL_INTEGRITY`. O pacote **não foi criado**. Detalhes em `09-pacote-modelos-hashes.txt`.
+
+| Arquivo | SHA-256 | Estado |
+|---|---|---|
+| `gpt-oss-20b-MXFP4.gguf` | diverge; 73 MiB zerados em 5 faixas | download corrompido |
+| `Qwen3.5-9B-Q4_K_M.gguf` | diverge; 8 MiB zerados em 1 faixa | download corrompido |
+| `mmproj-F16.gguf`, `qwen2.5-1.5b-instruct-q4_k_m.gguf`, `Qwen3-Embedding-0.6B-Q8_0.gguf` | confere | íntegros |
+
+**Conclusões:**
+- Os hashes que o Hugging Face publica hoje, na revisão fixada e na revisão atual, são iguais aos dos
+  manifestos. Os arquivos locais é que estão incompletos.
+- **Testado em máquina física:** a recusa de um arquivo de mesmo tamanho e conteúdo diferente. Uma checagem só
+  por tamanho teria aceitado esses arquivos.
+
+## 7. Próximos passos
+1. O proprietário baixa de novo os dois arquivos corrompidos. Em seguida, montar e verificar o pacote (§5).
 2. Reinstalar com o pacote ao lado do instalador, pela interface gráfica, registrando as mensagens e o tempo das
    etapas.
 3. O proprietário executa as medições e o "Diagnóstico ORAKION" sem esta sessão ativa.
