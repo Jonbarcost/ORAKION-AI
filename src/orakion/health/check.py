@@ -33,6 +33,8 @@ def run_checks(ctx, deep: bool = False) -> dict:
     eh = ctx.engine.health()
     if eh.get("engine") == "indisponível":
         add("engine", "fail", eh.get("reason"))
+    elif str(eh.get("version", "")).startswith("indisponível"):
+        add("engine", "fail", f"o motor não executa: {eh.get('version')}")
     else:
         res = eh.get("resident") or []
         add("engine", "ok", f"{eh.get('version')} | {len(res)} modelo(s) residente(s) | orçamento RAM "

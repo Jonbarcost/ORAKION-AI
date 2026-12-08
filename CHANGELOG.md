@@ -58,8 +58,15 @@
 - Redação de "senha é X".
 - Motor llama.cpp no Windows: as DLLs do runtime do Visual C++ agora vão na pasta do motor. Num Windows
   recém-instalado, sem o Visual C++ Redistributable, o motor não iniciaria. O runtime estático foi tentado e
-  descartado: com os módulos de CPU carregados dinamicamente, o motor falhava ao gerar texto. A CI reprova o
-  build se faltar alguma DLL do runtime.
+  descartado: com os módulos de CPU carregados dinamicamente, o motor falhava ao gerar texto.
+- Achados do teste em Windows 10 físico recém-formatado (o motor encerrava com 0xC0000135, DLL não encontrada):
+  - faltava `vcomp140.dll` (OpenMP do Visual C++), agora distribuída junto do motor;
+  - o motor dependia do OpenSSL achado na máquina da CI; agora é compilado sem OpenSSL (`LLAMA_OPENSSL=OFF`),
+    que o uso offline não precisa;
+  - a CI passou a conferir todas as DLLs importadas pelo motor contra uma lista fechada de DLLs do Windows;
+  - o diagnóstico mostrava o motor como OK sem ele executar; agora o código de saída é conferido e traduzido;
+  - os acentos do instalador saíam errados ("DiagnÃ³stico"): o script NSIS agora é UTF-8 com BOM e o
+    `makensis` recebe `/INPUTCHARSET UTF8`.
 
 ## [0.2.0.dev0] — 2026-12-07 (experimental, não homologado)
 ### Mudado
