@@ -197,9 +197,41 @@ Os trechos corrompidos são zeros, ou seja, dados que chegaram íntegros pelo HT
   - teste de memória (`mdsched.exe`): adiado pelo proprietário em 2026-12-08;
   - diagnóstico do SSD, do cabo SATA e da controladora: SMART com administrador e `chkdsk C: /scan`.
 
-## 8. Próximos passos
-1. Decidir a mídia: trocar o SSD ou o cabo SATA, ou validar o disco; depois, reformatar se necessário.
-2. Com o disco estável, montar e verificar o pacote (§5), reinstalar com o pacote e seguir o roteiro §6.
+## 8. Decisão do proprietário: seguir com o SSD degradado ("capacidade máxima")
+Após o desligamento e religamento do PC (boot às 19:18), o proprietário decidiu continuar nesta máquina e
+autorizou o uso do SSD sem restrição. Tudo daqui em diante está marcado como **"SSD degradado, capacidade
+máxima"**: é **teste funcional, não homologação**.
+
+### 8.1 Estado do SSD
+**Informado pelo proprietário (CrystalDiskInfo), não coletado por este agente:**
+- 792 erros não corrigíveis;
+- CRC 0, o que sugere que o cabo SATA não é a causa;
+- 9 setores realocados;
+- 50% de vida útil restante.
+
+**Observado por este agente depois do reinício:**
+- 4 eventos `disk` 154 e eventos `Ntfs` 55 (estrutura corrompida), 98 (o volume precisa de reparo) e 130
+  (reparo aplicado);
+- `chkntfs C:` informa "C: com problemas";
+- leitura sem cache dos GGUF falha com o **erro 483 do Windows (`ERROR_DEVICE_HARDWARE_ERROR`)** em trechos dos
+  três arquivos do gpt-oss. Esses setores não podem mais ser lidos.
+
+### 8.2 Método de integridade adotado
+- **Leitura:** toda conferência de SHA-256 lê o arquivo **sem o cache do Windows** (`FILE_FLAG_NO_BUFFERING`).
+  Assim, uma gravação perdida não "passa" lendo da RAM.
+- **Gravação:** todas as gravações usam **write-through**.
+- **Blocos ilegíveis:** são marcados e baixados da origem.
+- **Scripts:** `integridade.ps1` e `montar-gptoss.ps1`, nesta pasta.
+
+### 8.3 Configuração do Windows dedicado
+Os detalhes de cada item e como desfazê-lo estão em `12-config-windows-dedicado.md`. Foram aplicados:
+- verificação de disco e reparo automático na inicialização desligados;
+- manutenção automática desligada;
+- Windows Update pausado por 35 dias, sem reinício automático;
+- plano de energia Alto desempenho, sem suspensão nem hibernação;
+- exclusões no Defender, com a proteção em tempo real mantida.
+
+O Guardian da ORAKION não foi alterado.
 2. Reinstalar com o pacote ao lado do instalador, pela interface gráfica, registrando as mensagens e o tempo das
    etapas.
 3. O proprietário executa as medições e o "Diagnóstico ORAKION" sem esta sessão ativa.
