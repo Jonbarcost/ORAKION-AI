@@ -1,0 +1,117 @@
+{
+  "at": "2026-12-08T18:33:25.471Z",
+  "version": "0.3.0.dev0",
+  "hardware": {
+    "os": "Windows",
+    "os_version": "Windows 10 (build 19045)",
+    "arch": "AMD64",
+    "python": "3.13.17",
+    "cpu_model": "Intel(R) Core(TM) i5-9400 CPU @ 2.90GHz",
+    "cpu_physical_cores": 6,
+    "cpu_logical_cores": 6,
+    "cpu_flags": [
+      "sse4_1",
+      "sse4_2",
+      "avx",
+      "avx2",
+      "fma"
+    ],
+    "ram_total_gib": 15.85,
+    "ram_available_gib": 9.63,
+    "disk_free_gib": 161.47,
+    "disk_path": "%USERPROFILE%\\AppData\\Local\\OrakionAI",
+    "gpus": [
+      {
+        "vendor": "Intel",
+        "name": "Intel(R) UHD Graphics 630",
+        "vram_total_gib": 1.0,
+        "driver": "26.20.100.7642",
+        "source": "registro do Windows"
+      }
+    ],
+    "temperatures_c": {},
+    "acceleration": [
+      "cpu",
+      "vulkan (requer build com GGML_VULKAN; não testado)"
+    ],
+    "not_verified": [
+      "temperatura: sensores não acessíveis neste ambiente"
+    ],
+    "storage_kind": "SSD",
+    "ram_swap_gib": 2.88
+  },
+  "plan": {
+    "threads": 6,
+    "ctx_size": 8192,
+    "max_resident": 1,
+    "ram_reserve_gib": 1.27,
+    "engine_backend": "cpu",
+    "warnings": [],
+    "models": [],
+    "level": "ok"
+  },
+  "health": {
+    "status": "fail",
+    "version": "0.3.0.dev0",
+    "checks": [
+      {
+        "name": "database",
+        "status": "ok",
+        "detail": "integridade ok (%USERPROFILE%\\AppData\\Local\\OrakionAI\\data\\orakion.sqlite3)"
+      },
+      {
+        "name": "audit_chain",
+        "status": "ok",
+        "detail": "8 eventos íntegros"
+      },
+      {
+        "name": "engine",
+        "status": "ok",
+        "detail": "version: 1.1.1-dev (build 1, commit 90cbf22) | 0 modelo(s) residente(s) | orçamento RAM 13.35 GiB, VRAM 0.0 GiB"
+      },
+      {
+        "name": "model",
+        "status": "fail",
+        "detail": "Nenhum modelo selecionado e pronto. Importe um GGUF com 'orakion models import' e selecione-o."
+      },
+      {
+        "name": "disk",
+        "status": "ok",
+        "detail": "161.5 GiB livres em %USERPROFILE%\\AppData\\Local\\OrakionAI"
+      },
+      {
+        "name": "memory",
+        "status": "ok",
+        "detail": "9.6 GiB disponíveis de 15.9 GiB"
+      },
+      {
+        "name": "network_policy",
+        "status": "ok",
+        "detail": "Offline por política (rede presente; egress bloqueado)"
+      }
+    ],
+    "offline": {
+      "policy_blocks_egress": true,
+      "external_interfaces_up": [
+        "Wi-Fi"
+      ],
+      "blocked_attempts": 0,
+      "label": "Offline por política (rede presente; egress bloqueado)"
+    },
+    "recovered_tasks": 0
+  },
+  "offline": {
+    "policy_blocks_egress": true,
+    "external_interfaces_up": [
+      "Wi-Fi"
+    ],
+    "blocked_attempts": 0,
+    "label": "Offline por política (rede presente; egress bloqueado)"
+  },
+  "offline_probe": {
+    "blocked": true,
+    "detail": "bloqueada pelo Guardian (ORK_EGRESS_BLOCKED) em 0.000s"
+  },
+  "models": [],
+  "status": "fail"
+}

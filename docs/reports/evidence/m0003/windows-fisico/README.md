@@ -1,7 +1,11 @@
 # Validação em máquina física — v0.3.0.dev0 (roteiro `docs/instalacao/windows.md` §6)
 
 **Data:** 2026-12-08. **Executor:** Claude (auditor), acompanhado pelo proprietário.
-**Estado:** **Bloqueada.** O motor llama.cpp instalado não inicia num Windows recém-formatado (achado A1).
+**Estado:** **Em andamento.**
+- **Build `6ddd7fe`:** ficou bloqueado porque o motor não iniciava (A1).
+- **Build `f6e2224`:** o motor inicia e os acentos estão corretos (§6).
+- **Falta:** o pacote de modelos e os itens 3 a 8 do roteiro.
+
 Nada desta rodada é homologação.
 
 Legenda:
@@ -103,12 +107,46 @@ sessão por vez deve editar o mesmo módulo.
 - **Correção sugerida:** tratar como falha um código de saída diferente de 0 ou uma versão vazia, e mostrar o
   código no detalhe (0xC0000135 = DLL ausente).
 
-## 5. Próximos passos
-1. Corrigir A1 e A2 e gerar um novo instalador. A3 pode entrar no mesmo build.
-2. Repetir esta etapa com o novo build.
-3. Montar e verificar o pacote com o `orakion.exe` instalado (§5), assim que o proprietário avisar que o download
+## 5. Novo build `f6e2224` (CI 48127765810): reverificação de A1, A2 e A3
+As correções foram feitas por outra sessão. Este agente só as verificou nesta máquina, sem instalar o VC++
+Redistributable nem Python.
+
+| Verificação | Resultado | Estado |
+|---|---|---|
+| SHA-256 do instalador contra o `SHA256SUMS` | `f157a8b0769bb1ff7b662e3c74150bbd3037f329645b073fd06d271c4839822d`, confere | Testado em máquina física |
+| **A2:** acentos na interface gráfica do instalador | corretos nas telas de boas-vindas e de compatibilidade (capturas `04-` e `05-`) | Testado em máquina física: corrigido |
+| **A2:** nome do atalho | `Diagnóstico ORAKION.lnk`, com o "ó" como U+00F3 | Testado em máquina física: corrigido |
+| Desinstalação silenciosa do build anterior | 3,2 s; pasta do programa removida; dados em `%LOCALAPPDATA%\OrakionAI` preservados | Testado em máquina física |
+| Instalação silenciosa, sem o pacote | código 0, em 17,1 s; `verify-install` com código 0 | Testado em máquina física |
+| **A1:** `llama-server.exe --version` com `PATH` só com System32 e Windows | código 0: `version: 1.1.1-dev (build 1, commit 90cbf22)`, MSVC 19.44 | Testado em máquina física: corrigido |
+| **A1:** importações PE dos 34 binários do motor | nenhuma DLL ausente; `vcomp140.dll` na pasta; OpenSSL não é mais importado (`07-`) | Testado em máquina física: corrigido |
+| **A3:** `orakion diagnose` | `[ok] engine: version: 1.1.1-dev …`, com a versão real e não mais "?" | Testado em máquina física |
+
+**Ressalvas:**
+- **A3:** aqui só se observou o caminho em que o motor funciona. O caminho de falha, com o código de saída
+  diferente de 0, é coberto pelo teste unitário `tests/unit/test_engine_exit_code.py`, executado na CI e não
+  nesta máquina.
+- **Inferência:** `--version` não gera texto. A prova de inferência real nesta máquina depende do pacote de
+  modelos.
+- **Procedência:** a execução 48127765810 e o commit `f6e2224` foram informados pelo proprietário. Sem `gh`, esta
+  máquina não confirma qual commit gerou o build.
+
+As mensagens da etapa 1 nesta máquina estão na captura `05-`:
+- Windows 64 bits ✓;
+- Windows 10/11 ✓;
+- Memória 16232 MB ✓;
+- Processador com AVX2 ✓;
+- "Pacote de modelos não encontrado ao lado do instalador (pode ser instalado depois)": esperado, porque o pacote
+  ainda não estava montado.
+
+As capturas abrangem só a janela do instalador e foram feitas por `shot-installer.ps1`. O script fecha o
+instalador na tela de compatibilidade, antes de qualquer alteração no sistema.
+
+## 6. Próximos passos
+1. Montar e verificar o pacote com o `orakion.exe` instalado (§5), assim que o proprietário avisar que o download
    terminou.
-4. Reinstalar com o pacote ao lado do instalador, pela interface gráfica, registrando as mensagens da etapa 1.
-5. O proprietário executa as medições e o "Diagnóstico ORAKION" sem esta sessão ativa.
+2. Reinstalar com o pacote ao lado do instalador, pela interface gráfica, registrando as mensagens e o tempo das
+   etapas.
+3. O proprietário executa as medições e o "Diagnóstico ORAKION" sem esta sessão ativa.
 
 Este README é atualizado a cada etapa.
