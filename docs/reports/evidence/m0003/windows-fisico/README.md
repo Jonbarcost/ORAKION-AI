@@ -1,0 +1,114 @@
+# Validação em máquina física — v0.3.0.dev0 (roteiro `docs/instalacao/windows.md` §6)
+
+**Data:** 2026-12-08. **Executor:** Claude (auditor), acompanhado pelo proprietário.
+**Estado:** **Bloqueada.** O motor llama.cpp instalado não inicia num Windows recém-formatado (achado A1).
+Nada desta rodada é homologação.
+
+Legenda:
+- **Testado em máquina física:** executado neste computador, com o resultado observado aqui.
+- **Homologado:** roteiro §6 completo e aprovado. **Nenhum item chegou a esse estado.**
+
+## 1. Máquina
+| Item | Valor |
+|---|---|
+| Sistema | Windows 10 Pro 22H2, build 19045, x64, formatado em 2026-12-07 |
+| Processador | Intel Core i5-9400, 6 núcleos / 6 threads, AVX2 |
+| Memória | 15,85 GiB; arquivo de paginação padrão (2,9 GB no momento) |
+| GPU | Intel UHD Graphics 630, integrada; o motor é só CPU |
+| Disco | SSD SATA de 240 GB, 168 GB livres |
+| Python | ausente; só o atalho da Microsoft Store em `WindowsApps` |
+| VC++ Redistributable | ausente; `vcruntime140.dll` e `msvcp140.dll` não estão em System32 |
+| Antivírus | Microsoft Defender, proteção em tempo real ativa |
+
+**Desvios em relação ao roteiro §6.1:**
+- é Windows 10, não Windows 11;
+- tem GPU integrada, mas não tem GPU dedicada, como o roteiro pede.
+
+## 2. Instalador
+- **Arquivo:** `ORAKION-AI-Professional-0.3.0.dev0-Setup.exe`, 75.990.015 bytes. O proprietário informou que vem da
+  execução 48121623716 da CI.
+- **SHA-256:** `4ec86d4123b0df07fc2a023d9edd5e6bb89102a67559c3c3b796e78f7a23bb41`, igual ao `SHA256SUMS` que
+  acompanha o instalador. **Testado em máquina física.**
+- **Ressalva de procedência:**
+  - o `SHA256SUMS` veio da mesma origem do instalador, então só prova que o arquivo não foi corrompido na
+    transferência;
+  - `gh` não está instalado nesta máquina, por isso não foi possível confirmar aqui qual commit gerou a execução
+    48121623716;
+  - os binários do motor trazem as DLLs do VC++ na pasta, o que indica o commit `6ddd7fe` e não o `6b09570`
+    (`6b09570` usava runtime estático).
+- Hashes do instalador e de cada arquivo do motor: `03-sha256-instalador-e-motor.txt`.
+
+## 3. Instalação sem o pacote de modelos (`/S`, silenciosa)
+| Verificação | Resultado | Estado |
+|---|---|---|
+| Código de saída do instalador | 0, em 20,7 s | Testado em máquina física |
+| Sem administrador; pasta `%LOCALAPPDATA%\Programs\ORAKION AI` | ok | Testado em máquina física |
+| `orakion verify-install` | "Instalação íntegra", código 0 | Testado em máquina física |
+| `orakion --version` | `ORAKION AI 0.3.0.dev0` | Testado em máquina física |
+| Atalhos (menu Iniciar e área de trabalho) e registro de desinstalação (HKCU) | criados, mas com o nome do Diagnóstico corrompido (A2) | Testado em máquina física, com defeito |
+| Etapa 6 (`setup --quick`) | `[engine]` gravado: 6 threads, contexto 8192, 1 modelo residente | Testado em máquina física |
+| Guardian: conexão externa de teste | bloqueada (`ORK_EGRESS_BLOCKED`) | Testado em máquina física |
+| **Motor: `engine\llama-server.exe --version`** | **código −1073741515 = 0xC0000135 (DLL não encontrada)** | **Falhou em máquina física (A1)** |
+| `orakion diagnose`, sem `--engine` | `FAIL` pela falta de modelo, mas o motor aparece como `[OK] engine: ?` | Testado em máquina física, com defeito (A3) |
+
+**Não executado nesta etapa:**
+- mensagens da etapa 1 na interface gráfica: a instalação foi silenciosa;
+- itens 3 a 8 do §6: dependem do motor e do pacote de modelos.
+
+Relatório do diagnóstico, com o caminho do perfil substituído por `%USERPROFILE%`: `01-diagnostico-sem-pacote.{md,json}`.
+
+## 4. Achados
+### A1 — Motor não inicia sem o VC++ Redistributable (bloqueante)
+Análise das tabelas de importação PE em `02-motor-importacoes-pe.txt`, feita com o script `pe-imports.ps1` desta
+pasta. Faltam na pasta `engine` e também em System32:
+
+| DLL ausente | Quem importa | Origem |
+|---|---|---|
+| `VCOMP140.DLL` | `ggml-base.dll` e todas as `ggml-cpu-*.dll` | runtime OpenMP do MSVC, que fica numa pasta separada do redistribuível (`...\x64\Microsoft.VC14x.OpenMP`) e não na `Microsoft.VC14x.CRT` copiada pelo `6ddd7fe` |
+| `libssl-3-x64.dll`, `libcrypto-3-x64.dll` | `llama-server-impl.dll`, `llama-common.dll`, `llama-cli-impl.dll` | OpenSSL encontrado pelo CMake no runner da CI e vinculado ao build |
+
+**Por que a CI não pegou:**
+- a verificação do workflow (`.github/workflows/windows.yml`, passo "Runtime do Visual C++ junto do motor") só
+  procura `msvcp`, `vcruntime` e `concrt`;
+- o passo "Motor executa no Windows" roda numa imagem `windows-latest`, que já tem o VC++ Redistributable e o
+  OpenSSL instalados.
+
+**Correção sugerida, para o responsável pelo workflow:**
+1. copiar também `Microsoft.VC14x.OpenMP\vcomp140.dll` para a pasta do motor;
+2. compilar com `-DLLAMA_OPENSSL=OFF`, porque o servidor local escuta só em loopback e não precisa de TLS; ou então
+   distribuir as DLLs do OpenSSL com a licença;
+3. trocar a lista fixa por uma verificação geral: toda DLL importada precisa estar na pasta do motor ou na lista
+   de DLLs do sistema (KnownDLLs, `api-ms-win-*`);
+4. rodar `llama-server --version` com um `PATH` mínimo, idealmente numa imagem sem o redistribuível.
+
+Este agente não alterou o workflow. Outra sessão está mexendo nele (`6ddd7fe`), e pelo `AGENTS.md` só uma
+sessão por vez deve editar o mesmo módulo.
+
+### A2 — Texto do instalador com codificação errada
+- **O que aparece:** o atalho do menu Iniciar foi criado como `DiagnÃ³stico ORAKION.lnk`. No nome do arquivo, o
+  "ó" virou dois caracteres: U+00C3 e U+00B3.
+- **Causa:** `packaging/windows/installer.nsi` está em UTF-8 sem BOM. O NSIS 3 lê esse arquivo como ANSI, mesmo
+  com `Unicode true`.
+- **Provável efeito:** todos os textos com acento do instalador e do desinstalador, como a tela de boas-vindas, a
+  de compatibilidade e a de "Seus dados", devem aparecer corrompidos. Isso ainda precisa ser confirmado na
+  instalação gráfica.
+- **Correção sugerida:** salvar `installer.nsi` com BOM UTF-8 ou compilar com `makensis /INPUTCHARSET UTF8`.
+
+### A3 — O diagnóstico mostra o motor como OK quando ele não executa
+- **Onde:** `LlamaCppEngine.version()` (`src/orakion/inference/llamacpp.py:64`).
+- **O que acontece:** a função ignora o código de saída do processo. Com a saída vazia, devolve "?", e
+  `health/check.py:34` só marca falha quando o nome do motor é "indisponível".
+- **Efeito:** `orakion diagnose` diz `[OK] engine: ?` com o motor quebrado, e o roteiro §7 ("Motor ausente") não
+  é acionado.
+- **Correção sugerida:** tratar como falha um código de saída diferente de 0 ou uma versão vazia, e mostrar o
+  código no detalhe (0xC0000135 = DLL ausente).
+
+## 5. Próximos passos
+1. Corrigir A1 e A2 e gerar um novo instalador. A3 pode entrar no mesmo build.
+2. Repetir esta etapa com o novo build.
+3. Montar e verificar o pacote com o `orakion.exe` instalado (§5), assim que o proprietário avisar que o download
+   terminou.
+4. Reinstalar com o pacote ao lado do instalador, pela interface gráfica, registrando as mensagens da etapa 1.
+5. O proprietário executa as medições e o "Diagnóstico ORAKION" sem esta sessão ativa.
+
+Este README é atualizado a cada etapa.
