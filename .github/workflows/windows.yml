@@ -55,7 +55,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: build/engine-win
-          key: llama-win-${{ env.LLAMA_COMMIT }}-cpu-allvariants-staticcrt-v2
+          key: llama-win-${{ env.LLAMA_COMMIT }}-cpu-allvariants-v1
 
       - name: Compilar llama.cpp (commit fixado, CPU com variantes x86, sem libcurl)
         if: steps.llama-cache.outputs.cache-hit != 'true'
@@ -65,8 +65,7 @@ jobs:
           if ($actual -ne $env:LLAMA_COMMIT) { throw "commit $actual difere do fixado $env:LLAMA_COMMIT" }
           cmake -S llama-src -B llama-src/build -G "Visual Studio 17 2022" -A x64 `
             -DLLAMA_CURL=OFF -DGGML_NATIVE=OFF -DGGML_BACKEND_DL=ON -DGGML_CPU_ALL_VARIANTS=ON `
-            -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_SERVER=ON -DLLAMA_BUILD_TOOLS=ON `
-            -DCMAKE_POLICY_DEFAULT_CMP0091=NEW -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded
+            -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_SERVER=ON -DLLAMA_BUILD_TOOLS=ON
           cmake --build llama-src/build --config Release -j 4
           New-Item -ItemType Directory -Force build/engine-win | Out-Null
           Copy-Item llama-src/build/bin/Release/llama-server.exe build/engine-win/
@@ -74,17 +73,30 @@ jobs:
           Copy-Item llama-src/LICENSE build/engine-win/LICENSE.llama.cpp.txt
           @{tag=$env:LLAMA_TAG; commit=$env:LLAMA_COMMIT; backend="cpu"; variants="GGML_CPU_ALL_VARIANTS"} | ConvertTo-Json | Out-File -Encoding utf8 build/engine-win/BUILD_INFO.json
 
-      - name: Motor sem dependência do runtime do Visual C++ (Windows recém-instalado)
+      - name: Runtime do Visual C++ junto do motor (Windows recém-instalado)
         run: |
+          # Um Windows recém-instalado não tem o Visual C++ Redistributable. As DLLs do runtime vão
+          # na pasta do motor (implantação local permitida pela Microsoft); a pasta do executável vem
+          # primeiro na ordem de busca de DLLs. Runtime estático não serve: com GGML_BACKEND_DL cada
+          # DLL teria um runtime próprio e o motor falha ao gerar texto.
           $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vs = & $vswhere -latest -property installationPath
+          $crt = Get-ChildItem "$vs\VC\Redist\MSVC" -Directory | Sort-Object Name -Descending |
+            ForEach-Object { Get-ChildItem "$($_.FullName)\x64" -Directory -Filter "Microsoft.VC14*.CRT" -ErrorAction SilentlyContinue } |
+            Select-Object -First 1
+          if (-not $crt) { throw "pasta do runtime do Visual C++ não encontrada" }
+          "runtime: $($crt.FullName)"
+          Copy-Item "$($crt.FullName)\*.dll" build/engine-win/
           $dumpbin = & $vswhere -latest -find "VC\Tools\MSVC\**\bin\Hostx64\x64\dumpbin.exe" | Select-Object -First 1
-          $bad = @()
+          $local = (Get-ChildItem build/engine-win -Filter *.dll).Name | ForEach-Object { $_.ToLower() }
+          $missing = @()
           foreach ($f in Get-ChildItem build/engine-win -Include *.exe,*.dll -Recurse) {
-            $deps = & $dumpbin /nologo /dependents $f.FullName | Select-String -Pattern '(?i)(msvcp|vcruntime|concrt)\d*(_\d)?\.dll'
-            if ($deps) { $bad += "$($f.Name): $($deps -join ', ')" }
+            $deps = & $dumpbin /nologo /dependents $f.FullName | ForEach-Object { $_.Trim().ToLower() } |
+              Where-Object { $_ -match '^(msvcp|vcruntime|concrt)[\w]*\.dll$' }
+            foreach ($d in $deps) { if ($local -notcontains $d) { $missing += "$($f.Name) -> $d" } }
           }
-          if ($bad) { $bad; throw "o motor depende do runtime do Visual C++, ausente num Windows recém-instalado" }
-          "motor sem dependência do runtime do Visual C++"
+          if ($missing) { $missing; throw "DLL do runtime do Visual C++ ausente na pasta do motor" }
+          "runtime do Visual C++ completo na pasta do motor: $($local -join ', ')"
 
       - name: Motor executa no Windows
         run: |

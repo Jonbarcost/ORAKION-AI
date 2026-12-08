@@ -56,8 +56,10 @@
 - Permissão do token no Windows (ACL via icacls).
 - Caminhos POSIX na indexação de pastas no Windows.
 - Redação de "senha é X".
-- Motor llama.cpp no Windows compilado com o runtime do Visual C++ embutido: num Windows recém-instalado,
-  sem o Visual C++ Redistributable, o motor não iniciava. A CI reprova o build se a dependência voltar.
+- Motor llama.cpp no Windows: as DLLs do runtime do Visual C++ agora vão na pasta do motor. Num Windows
+  recém-instalado, sem o Visual C++ Redistributable, o motor não iniciaria. O runtime estático foi tentado e
+  descartado: com os módulos de CPU carregados dinamicamente, o motor falhava ao gerar texto. A CI reprova o
+  build se faltar alguma DLL do runtime.
 
 ## [0.2.0.dev0] — 2026-12-07 (experimental, não homologado)
 ### Mudado
