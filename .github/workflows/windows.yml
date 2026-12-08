@@ -55,7 +55,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: build/engine-win
-          key: llama-win-${{ env.LLAMA_COMMIT }}-cpu-allvariants-v1
+          key: llama-win-${{ env.LLAMA_COMMIT }}-cpu-allvariants-staticcrt-v2
 
       - name: Compilar llama.cpp (commit fixado, CPU com variantes x86, sem libcurl)
         if: steps.llama-cache.outputs.cache-hit != 'true'
@@ -65,13 +65,26 @@ jobs:
           if ($actual -ne $env:LLAMA_COMMIT) { throw "commit $actual difere do fixado $env:LLAMA_COMMIT" }
           cmake -S llama-src -B llama-src/build -G "Visual Studio 17 2022" -A x64 `
             -DLLAMA_CURL=OFF -DGGML_NATIVE=OFF -DGGML_BACKEND_DL=ON -DGGML_CPU_ALL_VARIANTS=ON `
-            -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_SERVER=ON -DLLAMA_BUILD_TOOLS=ON
+            -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_SERVER=ON -DLLAMA_BUILD_TOOLS=ON `
+            -DCMAKE_POLICY_DEFAULT_CMP0091=NEW -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded
           cmake --build llama-src/build --config Release -j 4
           New-Item -ItemType Directory -Force build/engine-win | Out-Null
           Copy-Item llama-src/build/bin/Release/llama-server.exe build/engine-win/
           Copy-Item llama-src/build/bin/Release/*.dll build/engine-win/
           Copy-Item llama-src/LICENSE build/engine-win/LICENSE.llama.cpp.txt
           @{tag=$env:LLAMA_TAG; commit=$env:LLAMA_COMMIT; backend="cpu"; variants="GGML_CPU_ALL_VARIANTS"} | ConvertTo-Json | Out-File -Encoding utf8 build/engine-win/BUILD_INFO.json
+
+      - name: Motor sem dependência do runtime do Visual C++ (Windows recém-instalado)
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $dumpbin = & $vswhere -latest -find "VC\Tools\MSVC\**\bin\Hostx64\x64\dumpbin.exe" | Select-Object -First 1
+          $bad = @()
+          foreach ($f in Get-ChildItem build/engine-win -Include *.exe,*.dll -Recurse) {
+            $deps = & $dumpbin /nologo /dependents $f.FullName | Select-String -Pattern '(?i)(msvcp|vcruntime|concrt)\d*(_\d)?\.dll'
+            if ($deps) { $bad += "$($f.Name): $($deps -join ', ')" }
+          }
+          if ($bad) { $bad; throw "o motor depende do runtime do Visual C++, ausente num Windows recém-instalado" }
+          "motor sem dependência do runtime do Visual C++"
 
       - name: Motor executa no Windows
         run: |
