@@ -1,0 +1,15 @@
+# Log de eventos do Sistema (Windows), 48 h: disk 153/154, Ntfs 140, WHEA-Logger. Coletado em 2026-12-08T18:32:37
+2026-12-08 14:20:53 | disk 154 | Falha na operação de ES no endereço de bloco lógico 0x3684908 para o Disco 0 (nome PDO: \Device\00000037) devido a um erro de hardware.
+2026-12-08 14:21:12 | disk 154 | Falha na operação de ES no endereço de bloco lógico 0x17a3126 para o Disco 0 (nome PDO: \Device\00000037) devido a um erro de hardware.
+2026-12-08 14:21:14 | disk 153 | A operação de ES no endereço de bloco lógico 0x49564d7 para o Disco 0 (nome PDO: \Device\00000037) foi repetida.
+2026-12-08 14:21:16 | disk 153 | A operação de ES no endereço de bloco lógico 0x4147498 para o Disco 0 (nome PDO: \Device\00000037) foi repetida.
+2026-12-08 14:23:29 | disk 154 | Falha na operação de ES no endereço de bloco lógico 0x6170a8 para o Disco 0 (nome PDO: \Device\00000037) devido a um erro de hardware.
+2026-12-08 14:23:29 | Microsoft-Windows-Ntfs 140 | Falha do sistema ao liberar dados para o log de transações. Pode ocorrer dano em VolumeID: C:, DeviceName: \Device\HarddiskVolume3. Status da falha: Falha na solicitação devido a um erro fatal de hardware de dispositivo. GUID do dispositivo: <removido> Fabricante do dispositivo: Modelo do dispositivo: KINGSTON SUV500M8240G Revisão do dispositivo: 003056RA Número de série do dispositivo: <removido> Tipo de barramento: SATA Número de série do adaptador: 
+2026-12-08 14:47:24 | Microsoft-Windows-WHEA-Logger 1 | Erro fatal de hardware. Um registro descrevendo a condição encontra-se na seção de dados deste evento.
+2026-12-08 15:56:41 | disk 154 | Falha na operação de ES no endereço de bloco lógico 0x65385c8 para o Disco 0 (nome PDO: \Device\00000037) devido a um erro de hardware.
+2026-12-08 16:14:44 | disk 154 | Falha na operação de ES no endereço de bloco lógico 0x5b8e958 para o Disco 0 (nome PDO: \Device\00000037) devido a um erro de hardware.
+2026-12-08 16:15:01 | disk 154 | Falha na operação de ES no endereço de bloco lógico 0x60c3fb0 para o Disco 0 (nome PDO: \Device\00000037) devido a um erro de hardware.
+2026-12-08 16:15:43 | disk 154 | Falha na operação de ES no endereço de bloco lógico 0x8295710 para o Disco 0 (nome PDO: \Device\00000037) devido a um erro de hardware.
+2026-12-08 16:16:07 | disk 154 | Falha na operação de ES no endereço de bloco lógico 0x8b86a10 para o Disco 0 (nome PDO: \Device\00000037) devido a um erro de hardware.
+2026-12-08 16:22:53 | disk 154 | Falha na operação de ES no endereço de bloco lógico 0x5c3f7d8 para o Disco 0 (nome PDO: \Device\00000037) devido a um erro de hardware.
+2026-12-08 18:22:49 | disk 154 | Falha na operação de ES no endereço de bloco lógico 0xa1df880 para o Disco 0 (nome PDO: \Device\00000037) devido a um erro de hardware.

@@ -5,6 +5,7 @@
 - **Build `6ddd7fe`:** ficou bloqueado porque o motor não iniciava (A1).
 - **Build `f6e2224`:** o motor inicia e os acentos estão corretos (§6).
 - **Falta:** o pacote de modelos e os itens 3 a 8 do roteiro.
+- **Bloqueio atual (A4, §7):** o SSD desta máquina registra erros de hardware de E/S e perde gravações.
 
 Nada desta rodada é homologação.
 
@@ -158,8 +159,47 @@ instalador na tela de compatibilidade, antes de qualquer alteração no sistema.
 - **Testado em máquina física:** a recusa de um arquivo de mesmo tamanho e conteúdo diferente. Uma checagem só
   por tamanho teria aceitado esses arquivos.
 
-## 7. Próximos passos
-1. O proprietário baixa de novo os dois arquivos corrompidos. Em seguida, montar e verificar o pacote (§5).
+## 7. Reparo dos modelos e falha de hardware no disco desta máquina
+O registro completo está em `11-reparo-modelos.log`, e os scripts usados estão nesta pasta: `reparo-trechos.ps1` e
+`retomar-download.ps1`. Os originais em `C:\ORAKION-Teste\modelos` não foram alterados.
+
+| Etapa | Resultado |
+|---|---|
+| **Qwen3.5-9B:** cópia + download só da faixa zerada (9.043.968 bytes, HTTP 206), revisão fixada | **SHA-256 confere** (`03b74727…`) |
+| **gpt-oss:** cópia + 5 faixas zeradas (78.102.528 bytes, HTTP 206) | diverge. A cópia era idêntica ao original fora das faixas: o original tinha outros buracos menores que 1 MiB, que a varredura por blocos de 1 MiB não detectou |
+| **gpt-oss:** download completo com `curl` (sem `-C -`); queda da conexão em 6,79 GB; laço de retomada `-C -` (3 retomadas) | tamanho certo, mas **diverge** (`98375224…`). Os 3 pontos de retomada conferem com a origem |
+| **gpt-oss:** comparação do download completo com o original e trechos de referência baixados da origem | o download completo tem 64 MiB **zerados** (MiB 7512–7557, 8227–8240 e 4 blocos no fim), onde o original estava certo. O original tem buracos onde o download completo está certo |
+| **gpt-oss:** cópia do download completo + os 64 MiB baixados da origem | ainda **diverge** (`90461774…`). A suspeita é que a própria cópia tenha perdido gravações; não foi aprofundado |
+
+### A4 — O disco desta máquina perde gravações (bloqueante para o §6)
+O log de eventos do Sistema (`10-eventos-disco-sistema.txt`, com o número de série removido) registra:
+- `disk` 154 "Falha na operação de E/S… devido a um erro de hardware" no Disco 0, 10 vezes;
+- `disk` 153 (E/S repetida), 2 vezes;
+- `Ntfs` 140 "Falha… ao liberar dados para o log de transações. Pode ocorrer dano em C:", citando o
+  KINGSTON SUV500M8240G pela interface SATA;
+- `WHEA-Logger` 1 "Erro fatal de hardware".
+
+As falhas coincidem com cada corrupção observada:
+- 14:20–14:23: download pelo navegador;
+- 15:56: `pack build`;
+- 16:14–16:22: a primeira cópia, que saiu diferente do original;
+- 18:22: fim do download completo.
+
+Os trechos corrompidos são zeros, ou seja, dados que chegaram íntegros pelo HTTPS e não foram gravados.
+`Get-PhysicalDisk` mostra "Healthy", mas os contadores SMART não ficaram acessíveis sem administrador.
+
+**Conclusões:**
+- A corrupção dos modelos **não vem do ORAKION, da rede nem da origem**. A integridade do `pack build` funcionou: a
+  falha foi detectada antes da instalação.
+- **Medições feitas nesta máquina não servem para homologar:** um disco que perde gravações afeta o tempo de
+  instalação, o carregamento por mmap, a paginação e a integridade dos dados.
+- **Pendências do proprietário:**
+  - teste de memória (`mdsched.exe`): adiado pelo proprietário em 2026-12-08;
+  - diagnóstico do SSD, do cabo SATA e da controladora: SMART com administrador e `chkdsk C: /scan`.
+
+## 8. Próximos passos
+1. Decidir a mídia: trocar o SSD ou o cabo SATA, ou validar o disco; depois, reformatar se necessário.
+2. Com o disco estável, montar e verificar o pacote (§5), reinstalar com o pacote e seguir o roteiro §6.
 2. Reinstalar com o pacote ao lado do instalador, pela interface gráfica, registrando as mensagens e o tempo das
    etapas.
 3. O proprietário executa as medições e o "Diagnóstico ORAKION" sem esta sessão ativa.
