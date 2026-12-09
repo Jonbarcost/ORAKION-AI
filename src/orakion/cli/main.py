@@ -503,6 +503,17 @@ def cmd_diagnose(args) -> int:
         ctx.close()
 
 
+def cmd_disk(args) -> int:
+    from orakion.health.disk import check, to_markdown
+
+    rep = check()
+    if args.json:
+        _print_json(rep)
+    else:
+        print("\n".join(to_markdown(rep)))
+    return 0 if rep["status"] != "fail" else 1
+
+
 def cmd_setup(args) -> int:
     from orakion.setup.firstrun import run_first_run
 
@@ -755,6 +766,10 @@ def build_parser() -> argparse.ArgumentParser:
     dg.add_argument("--deep", action="store_true", help="Recalcula o SHA-256 de todos os modelos")
     dg.add_argument("--json", action="store_true")
     dg.set_defaults(fn=cmd_diagnose)
+
+    dk = sub.add_parser("disk", help="Saúde do disco: SMART, desgaste, erros e eventos do sistema")
+    dk.add_argument("--json", action="store_true")
+    dk.set_defaults(fn=cmd_disk)
 
     st = sub.add_parser("setup", help="Primeira execução: hardware, parâmetros, motor, modelos e diagnóstico")
     st.add_argument("--pack", help="Pasta do pacote de modelos (ORAKION-Modelos)")

@@ -28,7 +28,7 @@ Detalhes em `docs/reports/2026-12-09-achados-windows-fisico.md`.
 | Verificação sem cache do sistema (`FILE_FLAG_NO_BUFFERING` / `O_DIRECT`) em `pack verify`, importação e `--deep` | Planejada | alta |
 | Gravação durável de modelos (write-through/`fsync`) e conferência posterior sem cache | Planejada | média |
 | Instalação, cópia e reparo retomáveis após queda (estado por bloco) | Planejada | média |
-| Diagnóstico de saúde do disco (eventos `disk`/`Ntfs`, SMART, estado do volume) | Planejada | média |
+| Diagnóstico de saúde do disco (eventos `disk`/`Ntfs`/WHEA, SMART, contadores do Windows, estado do volume): `orakion disk` e seção no diagnóstico | Implementada (testada com os dados reais do SSD que falhou; falta prova em disco físico) | — |
 | Barra de status coerente sem modelo ("Sem modelo" em vez de "Pronto") | Planejada | baixa |
 
 ## 0.4 — Modo portátil (SSD externo ou pendrive, totalmente offline)

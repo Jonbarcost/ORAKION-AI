@@ -52,6 +52,11 @@
 - Dependências declaradas: pypdf, python-docx, openpyxl (núcleo) e pygments (desktop), com hashes no lock.
 - Barra de status e menu lateral sem textos técnicos (detalhes em dicas e texto acessível).
 - A conversa só mostra como fonte o documento que a resposta cita.
+- Saúde do disco (`orakion disk` e seção no diagnóstico): junta SMART, contadores de confiabilidade do
+  Windows, eventos `disk`, `Ntfs` e WHEA dos últimos 30 dias e o estado dos volumes, e dá um veredito em
+  português (trocar o disco, verificar o cabo, acompanhar o desgaste). Erros não corrigíveis reprovam o
+  diagnóstico mesmo quando o Windows diz "Healthy". Testado com os valores reais do SSD que falhou.
+
 ### Corrigido
 - Permissão do token no Windows (ACL via icacls).
 - Caminhos POSIX na indexação de pastas no Windows.

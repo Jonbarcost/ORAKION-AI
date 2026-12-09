@@ -97,11 +97,12 @@ def engine_probe(ctx, mode: str = "equilibrado") -> dict:
     return out
 
 
-def run_diagnosis(ctx, *, engine: bool = False, deep: bool = False) -> dict:
+def run_diagnosis(ctx, *, engine: bool = False, deep: bool = False, disk: bool = True) -> dict:
     from orakion.guardian.network import offline_status
     from orakion.hardware.adaptive import adapt
     from orakion.hardware.detect import detect
     from orakion.health.check import run_checks
+    from orakion.health.disk import check as disk_check
 
     hw = detect(ctx.config.home)
     plan = adapt(hw, ctx.catalog.ready_models())
@@ -109,6 +110,8 @@ def run_diagnosis(ctx, *, engine: bool = False, deep: bool = False) -> dict:
            "health": run_checks(ctx, deep=deep), "offline": offline_status(), "offline_probe": offline_probe(),
            "models": [{"id": m.id, "name": m.name, "status": ctx.catalog.product_status(m),
                        "size_gib": round(m.size_bytes / 1024**3, 2)} for m in ctx.catalog.ready_models()]}
+    if disk:
+        rep["disk_health"] = disk_check()
     if deep:
         rep["integrity"] = [ctx.catalog.verify(m["id"]) for m in rep["models"]]
     if engine:
@@ -120,8 +123,11 @@ def run_diagnosis(ctx, *, engine: bool = False, deep: bool = False) -> dict:
         fails.append({"name": "engine_probe"})
     if deep and not all(i["ok"] for i in rep["integrity"]):
         fails.append({"name": "integrity"})
+    disk_status = rep.get("disk_health", {}).get("status", "ok")
+    if disk_status == "fail":
+        fails.append({"name": "disk_health"})
     rep["status"] = "fail" if fails or plan.level == "insuficiente" else (
-        "warn" if plan.warnings or rep["health"]["status"] == "warn" else "ok")
+        "warn" if plan.warnings or rep["health"]["status"] == "warn" or disk_status == "warn" else "ok")
     return rep
 
 
@@ -154,6 +160,10 @@ def to_markdown(rep: dict) -> str:
                                   for c in rep["health"]["checks"]]
     lines += [f"- Conexão externa de teste: {'BLOQUEADA' if rep['offline_probe']['blocked'] else 'PERMITIDA'} — "
               f"{rep['offline_probe']['detail']}"]
+    if "disk_health" in rep:
+        from orakion.health.disk import to_markdown as disk_md
+
+        lines += [""] + disk_md(rep["disk_health"])
     lines += ["", "## Modelos"] + [f"- {m['name']} — {m['status']} ({m['size_gib']} GiB)" for m in rep["models"]]
     for i in rep.get("integrity", []):
         lines.append(f"- SHA-256 {i['id']}: {'confere' if i['ok'] else 'DIVERGE'}")
