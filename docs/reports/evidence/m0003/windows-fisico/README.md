@@ -232,6 +232,30 @@ Os detalhes de cada item e como desfazê-lo estão em `12-config-windows-dedicad
 - exclusões no Defender, com a proteção em tempo real mantida.
 
 O Guardian da ORAKION não foi alterado.
+
+### 8.4 Tela azul durante a montagem do gpt-oss
+**Observado por este agente:**
+- **Antes da queda:** a montagem (`montar-gptoss.ps1`) baixou da origem os 146 blocos divergentes. Nesses blocos,
+  a origem coincidiu com o download do navegador em 65 e com o do `curl` em 81, ou seja, cada download tinha
+  trechos errados diferentes. A última linha do log é das 19:48:09, com 4.000 de 11.549 blocos gravados.
+- **Queda:** tela azul relatada pelo proprietário; `MEMORY.DMP` (830 MB) gravado às 21:06:16; boot às 21:06:12.
+  O código do erro não foi lido, porque o dump exige administrador.
+- **Depois do reinício:**
+  - o log do Sistema não tem nenhum evento anterior a 21:07, então o próprio log perdeu gravações;
+  - 14.928 eventos `Ntfs` 55 (estrutura corrompida) entre 21:07 e 21:11, além de `Ntfs` 133 e de mais um `disk` 154;
+  - `Get-Volume` mostra C: com estado **Warning**, e `chkntfs C:` não consegue consultar a unidade;
+  - três das quatro listas de blocos gravadas antes da queda ficaram truncadas;
+  - o repositório git continua íntegro: `git fsck` sem erros e branch igual ao remoto.
+
+**Retomada:**
+- o arquivo montado parcialmente e os 146 trechos baixados foram apagados, porque podem ter perdido gravações;
+- as quatro fontes foram relidas sem cache, e as montagens recomeçaram do início;
+- o log da montagem passou a ser gravado com write-through, para mostrar até onde ela chegou se houver outra queda.
+- Scripts: `retomar-montagem.ps1` e `montar-gptoss.ps1` (versão com parâmetros), nesta pasta. O log de antes da
+  queda está em `13-montagem-ate-tela-azul.log`.
+
+### 8.5 Próximos passos
+1. Montar o gpt-oss e o Qwen3.5-9B com o SHA-256 conferido sem cache, e criar o pacote com os 5 modelos.
 2. Reinstalar com o pacote ao lado do instalador, pela interface gráfica, registrando as mensagens e o tempo das
    etapas.
 3. O proprietário executa as medições e o "Diagnóstico ORAKION" sem esta sessão ativa.
