@@ -66,12 +66,15 @@ Se o produto passar a baixar modelos, usar retomada por tamanho real do arquivo,
 que reescreva trechos, e conferir por blocos. A combinação `-C -` com `--retry-all-errors` do curl foi
 descartada neste teste.
 
-## 4. Fim da máquina de bancada (2026-12-09, ~00:34)
-Durante o reparo dos modelos instalados, o Windows deixou de iniciar: "o arquivo de Registro do sistema
+## 4. Registro do sistema corrompido (2026-12-09, ~00:34)
+Durante o reparo dos modelos instalados, o Windows não iniciou: "o arquivo de Registro do sistema
 está ausente ou contém erros", arquivo `\Windows\system32\config\system`, código `0xc0000017`. É o
 desfecho esperado de um SSD que perde gravações e cujo reparo automático na inicialização foi desligado
 a pedido do proprietário. Nenhum dado do projeto se perdeu: código e evidências estavam no repositório
 remoto. Os modelos baixados e a conversa da sessão local ficaram no disco.
+
+Atualização: numa nova tentativa (Enter na tela de recuperação), o Windows voltou a iniciar. A máquina
+segue em uso, sabendo que a próxima falha pode ser definitiva.
 
 ## 5. Pendências do proprietário
 - Teste de memória (`mdsched.exe`), adiado.
