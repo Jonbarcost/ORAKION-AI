@@ -22,6 +22,16 @@ Detalhes em `docs/reports/2026-12-09-achados-windows-fisico.md`.
 | Diagnóstico de saúde do disco (eventos `disk`/`Ntfs`, SMART, estado do volume) | Planejada | média |
 | Barra de status coerente sem modelo ("Sem modelo" em vez de "Pronto") | Planejada | baixa |
 
+## 0.4 — Modo portátil (SSD externo ou pendrive, totalmente offline)
+| Item | Estado | Prioridade |
+|---|---|---|
+| Dados ao lado do executável quando houver o marcador `portable` (hoje: `%LOCALAPPDATA%\OrakionAI`, ou `ORAKION_HOME`) | Planejada | alta |
+| Catálogo com caminhos relativos ao dispositivo, para funcionar com outra letra de unidade em outro PC | Planejada | alta |
+| Ajuste de hardware refeito a cada computador hospedeiro, sem perder o catálogo | Planejada | alta |
+| Preferir carregar o modelo inteiro na RAM quando a mídia for USB (mmap a partir do pendrive é lento) | Planejada | média |
+| Segredos em exFAT (sem ACL): aviso e alternativa | Planejada | média |
+| Preparar dispositivo portátil a partir do instalador (`/D=` + pacote de modelos), com verificação de integridade | Planejada | média |
+
 ## 0.4 — Qualidade e alcance
 - Revisão 1.2 dos avaliadores do LAB e nova rodada completa dev + holdout (execuções parciais não contam).
 - Imagens na base de conhecimento via modelo de visão (hoje: Planejada; anexos de imagem só na conversa).
