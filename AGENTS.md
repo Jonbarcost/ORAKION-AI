@@ -36,3 +36,8 @@ execuções parciais não contam para a qualidade nem para a aprovação.
      agente;
    - instalador NSIS e build PyInstaller: só testados na CI, sem execução em Windows físico;
    - fidelidade da nova caixa de diálogo do ORAK à identidade aprovada.
+(8) ORAK Diagnóstico (ADR-0015, aceita em 2026-12-09; ainda sem código). Quando implementado, pedem olhar independente:
+   - pesos, famílias de evidência e limiares de confirmação, refutação e abstenção da base de modelos de falha;
+   - o holdout do LAB de diagnóstico deve ser montado por quem não escreveu os modelos de falha;
+   - a comparação entre os grupos A, B e C precisa de condições iguais de acesso às evidências;
+   - ações marcadas como reversíveis precisam de prova da reversão em VM.

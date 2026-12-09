@@ -1,6 +1,8 @@
 # ADR-0014 — Execução de comandos no computador com política editável pelo proprietário
 
-Estado: **Proposta** (Planejada; nada implementado). Data: 2026-12-09.
+Estado: **Proposta, emendada pela ADR-0015** (Planejada; nada implementado). Data: 2026-12-09.
+A política editável, os níveis de risco e as regras de auditoria continuam valendo; a base da execução passa a ser
+a camada de ações tipadas da ADR-0015, e a ferramenta `shell` vira a saída de emergência.
 
 ## Contexto
 O proprietário quer pedir ao ORAK tarefas de administração reais, inclusive profundas: configurar rede,

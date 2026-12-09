@@ -1,5 +1,12 @@
 # Changelog
 
+## [Não lançado]
+### Decidido
+- ADR-0015 (aceita): ORAK Diagnóstico — subsistema próprio, independente do modelo de linguagem, para
+  compreender, diagnosticar, preservar e recuperar computadores; funciona sem modelo instalado; avaliação no LAB
+  com três grupos (modelo isolado, motor sem modelo, motor com modelo). Emenda a ADR-0014: ações tipadas são a
+  base da execução. Roadmap reorganizado em portões de qualidade; a validação física da 0.3 segue primeiro.
+
 ## [0.3.0.dev0] — 2026-12-07 (experimental, não homologado) — Missão M-0003
 ### Adicionado
 - Governança (ADR-0011): autorização experimental do proprietário, um estado distinto de homologação.
