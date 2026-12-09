@@ -1,4 +1,5 @@
 """O motor que não executa (ex.: DLL ausente no Windows) não pode aparecer como OK no diagnóstico."""
+import re
 import stat
 import sys
 from pathlib import Path
@@ -44,4 +45,6 @@ def test_installer_messageboxes_do_not_block_silent_install():
     src = (Path(__file__).resolve().parents[2] / "packaging" / "windows" / "installer.nsi").read_text("utf-8-sig")
     boxes = [ln for ln in src.splitlines() if ln.strip().startswith("MessageBox")]
     assert boxes
-    assert all("/SD " in ln for ln in boxes), [ln for ln in boxes if "/SD " not in ln]
+    # Sintaxe do NSIS: MessageBox <opções> "<texto>" /SD <retorno>. Antes do texto, /SD vira um rótulo inválido.
+    ok = re.compile(r'^\s*MessageBox\s+[\w|]+\s+"[^"]*"\s+/SD\s+ID\w+')
+    assert all(ok.match(ln) for ln in boxes), [ln for ln in boxes if not ok.match(ln)]

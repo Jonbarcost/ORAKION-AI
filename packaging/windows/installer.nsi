@@ -151,7 +151,7 @@ FunctionEnd
 
 Function CompatLeave
   ${If} $CompatOk == 0
-    MessageBox MB_ICONSTOP /SD IDOK "Requisitos mínimos não atendidos. A instalação será encerrada sem alterar o sistema."
+    MessageBox MB_ICONSTOP "Requisitos mínimos não atendidos. A instalação será encerrada sem alterar o sistema." /SD IDOK
     Quit
   ${EndIf}
 FunctionEnd
@@ -168,7 +168,7 @@ Section "ORAKION AI" SecMain
   nsExec::ExecToLog '"$INSTDIR\orakion.exe" verify-install'
   Pop $0
   ${If} $0 != 0
-    MessageBox MB_ICONSTOP /SD IDOK "Arquivos instalados não conferem com o manifesto de integridade. Reinstale a partir de uma cópia íntegra."
+    MessageBox MB_ICONSTOP "Arquivos instalados não conferem com o manifesto de integridade. Reinstale a partir de uma cópia íntegra." /SD IDOK
     Abort
   ${EndIf}
 
@@ -181,7 +181,7 @@ Section "ORAKION AI" SecMain
     Pop $0
     ${If} $0 != 0
       ; /SD: na instalação silenciosa não há janela que bloqueie; o código de saída 3 avisa quem automatiza.
-      MessageBox MB_ICONEXCLAMATION /SD IDOK "Algum arquivo do pacote de modelos não confere (veja os detalhes). Os modelos íntegros serão configurados; recopie o pacote depois."
+      MessageBox MB_ICONEXCLAMATION "Algum arquivo do pacote de modelos não confere (veja os detalhes). Os modelos íntegros serão configurados; recopie o pacote depois." /SD IDOK
       SetErrorLevel 3
     ${EndIf}
   ${EndIf}
@@ -215,7 +215,7 @@ SectionEnd
 
 Function .onInit
   ${IfNot} ${RunningX64}
-    MessageBox MB_ICONSTOP /SD IDOK "A ORAKION AI requer Windows 64 bits."
+    MessageBox MB_ICONSTOP "A ORAKION AI requer Windows 64 bits." /SD IDOK
     Abort
   ${EndIf}
   ${If} ${Silent}
