@@ -10,6 +10,15 @@ Estados: Planejada · Em Desenvolvimento · Implementada · Testada · Homologad
 | Pacote real de modelos (~20 GB) montado e conferido pelo proprietário | Planejada | proprietário |
 | Assinatura de código do instalador (evitar alerta SmartScreen) | Planejada | certificado do proprietário |
 
+## 0.4 — Execução de comandos no computador (ADR-0014, prioridade do proprietário)
+| Item | Estado | Prioridade |
+|---|---|---|
+| Ferramenta `shell` proposta pelo modelo e executada pelo núcleo, com confirmação | Planejada | alta |
+| Classificador determinístico de risco (leitura, alteração, profunda, destrutiva) | Planejada | alta |
+| Política editável pelo proprietário (perfis Padrão e Técnico, listas de permissão e bloqueio), versionada e auditada | Planejada | alta |
+| Elevação pontual via UAC; tarefas longas com progresso e cancelamento; desfazer quando possível | Planejada | alta |
+| Cenários adversariais no LAB (encadeamento, injeção por documento, tentativa de alterar a política) | Planejada | alta |
+
 ## 0.4 — Robustez de integridade e hardware (achados do Windows físico)
 Detalhes em `docs/reports/2026-12-09-achados-windows-fisico.md`.
 
