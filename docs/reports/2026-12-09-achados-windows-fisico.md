@@ -77,7 +77,17 @@ remoto. Os modelos baixados e a conversa da sessão local ficaram no disco.
 Atualização: numa nova tentativa (Enter na tela de recuperação), o Windows voltou a iniciar. A máquina
 segue em uso, sabendo que a próxima falha pode ser definitiva.
 
-## 5. Pendências do proprietário
+## 5. Encerramento da rodada (2026-12-09, ~00:45)
+Depois de mais uma tela azul, o programa instalado perdeu arquivos (`python313.dll` e o índice NTFS da pasta
+`_internal`), e os modelos copiados para a instalação também se corromperam; as cópias de origem em
+`C:\ORAKION-Teste\modelos` ainda conferiam. A sessão estava reimportando os modelos por link, sem gravar,
+quando a máquina caiu de novo. A rodada terminou **sem a primeira resposta do modelo em máquina física**.
+
+Alcançado nesta máquina: instalação, verificação de integridade, motor iniciando sem o Visual C++
+Redistributable, primeira execução guiada pelo ORAK e a interface completa. A conversa com modelo fica
+para a próxima rodada, com disco saudável, refazendo o roteiro §6 do início.
+
+## 6. Pendências do proprietário
 - Teste de memória (`mdsched.exe`), adiado.
 - Troca do SSD por um NVMe M.2 2280 (a placa B360M AORUS GAMING 3 tem um segundo slot M.2) para a
   validação de desempenho que vale para homologação.
