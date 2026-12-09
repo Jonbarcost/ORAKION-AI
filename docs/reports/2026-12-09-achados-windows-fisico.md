@@ -66,7 +66,14 @@ Se o produto passar a baixar modelos, usar retomada por tamanho real do arquivo,
 que reescreva trechos, e conferir por blocos. A combinação `-C -` com `--retry-all-errors` do curl foi
 descartada neste teste.
 
-## 4. Pendências do proprietário
+## 4. Fim da máquina de bancada (2026-12-09, ~00:34)
+Durante o reparo dos modelos instalados, o Windows deixou de iniciar: "o arquivo de Registro do sistema
+está ausente ou contém erros", arquivo `\Windows\system32\config\system`, código `0xc0000017`. É o
+desfecho esperado de um SSD que perde gravações e cujo reparo automático na inicialização foi desligado
+a pedido do proprietário. Nenhum dado do projeto se perdeu: código e evidências estavam no repositório
+remoto. Os modelos baixados e a conversa da sessão local ficaram no disco.
+
+## 5. Pendências do proprietário
 - Teste de memória (`mdsched.exe`), adiado.
 - Troca do SSD por um NVMe M.2 2280 (a placa B360M AORUS GAMING 3 tem um segundo slot M.2) para a
   validação de desempenho que vale para homologação.
