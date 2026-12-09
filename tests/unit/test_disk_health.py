@@ -42,6 +42,20 @@ def test_failing_ssd_is_a_failure_even_when_the_system_says_healthy():
     assert "792 erros não corrigíveis" in md and "[FALHA]" in md
 
 
+def test_informational_events_are_ignored():
+    """Achado da CI: o Windows grava Ntfs 98 também como informação ("volume saudável")."""
+    data = normalize_windows({
+        "disks": [{"id": "0", "name": "Msft Virtual Disk", "media": "Unspecified", "health": "Healthy"}],
+        "reliability": [{"id": "0", "read_unc": 0, "write_unc": 0, "wear": 0}],
+        "events": [{"provider": "Microsoft-Windows-Ntfs", "id": 98, "level": 4, "count": 9},
+                   {"provider": "Microsoft-Windows-Ntfs", "id": 98, "level": 2, "count": 1}],
+        "volumes": [{"letter": "C", "health": "Healthy"}]})
+    rep = analyze(data)
+    assert [f["code"] for f in rep["findings"]] == ["event_ntfs_98"]
+    assert "1×" in rep["findings"][0]["message"]
+    assert rep["disks"][0]["life_left_pct"] is None
+
+
 def test_crc_errors_only_point_to_the_cable():
     data = {"disks": [{"name": "HD", "health": "Healthy", "smart": {199: {"cur": 200, "worst": 200, "raw": 37}},
                        "reliability": None, "nvme": None}], "events": [], "volumes": []}

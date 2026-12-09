@@ -56,6 +56,8 @@
   Windows, eventos `disk`, `Ntfs` e WHEA dos últimos 30 dias e o estado dos volumes, e dá um veredito em
   português (trocar o disco, verificar o cabo, acompanhar o desgaste). Erros não corrigíveis reprovam o
   diagnóstico mesmo quando o Windows diz "Healthy". Testado com os valores reais do SSD que falhou.
+  Só contam eventos de nível erro ou alerta: a CI mostrou que o Windows grava o evento Ntfs 98 também como
+  informação ("volume saudável").
 
 ### Corrigido
 - Permissão do token no Windows (ACL via icacls).

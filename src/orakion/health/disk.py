@@ -51,8 +51,8 @@ $o=[ordered]@{}
 $o.disks=@(Get-PhysicalDisk | ForEach-Object {[ordered]@{id=[string]$_.DeviceId;name=$_.FriendlyName;media=[string]$_.MediaType;bus=[string]$_.BusType;health=[string]$_.HealthStatus;status=($_.OperationalStatus -join ',');size=$_.Size}})
 $o.reliability=@(Get-PhysicalDisk | ForEach-Object { $d=$_; $r=$d | Get-StorageReliabilityCounter; if($r){[ordered]@{id=[string]$d.DeviceId;read_unc=$r.ReadErrorsUncorrected;write_unc=$r.WriteErrorsUncorrected;read_total=$r.ReadErrorsTotal;write_total=$r.WriteErrorsTotal;wear=$r.Wear;temp=$r.Temperature;hours=$r.PowerOnHours}} })
 try { $s=Get-CimInstance -Namespace root\wmi -ClassName MSStorageDriver_FailurePredictData -ErrorAction Stop; $o.smart=@($s | ForEach-Object { $b=$_.VendorSpecific; $a=@(); for($i=2;$i+12 -le $b.Length;$i+=12){ if($b[$i] -ne 0){ $raw=[double]0; for($k=5;$k -ge 0;$k--){ $raw=$raw*256+$b[$i+5+$k] }; $a+=[ordered]@{id=[int]$b[$i];cur=[int]$b[$i+3];worst=[int]$b[$i+4];raw=$raw} } }; [ordered]@{instance=$_.InstanceName;attrs=$a} }) } catch { $o.smart_error=$_.Exception.Message }
-$ev=Get-WinEvent -FilterHashtable @{LogName='System';ProviderName=@('disk','Ntfs','Microsoft-Windows-Ntfs','Microsoft-Windows-WHEA-Logger');StartTime=(Get-Date).AddDays(-30)} -ErrorAction SilentlyContinue
-$o.events=@($ev | Group-Object ProviderName,Id | ForEach-Object {[ordered]@{provider=$_.Group[0].ProviderName;id=$_.Group[0].Id;count=$_.Count;last=$_.Group[0].TimeCreated.ToUniversalTime().ToString('o')}})
+$ev=Get-WinEvent -FilterHashtable @{LogName='System';ProviderName=@('disk','Ntfs','Microsoft-Windows-Ntfs','Microsoft-Windows-WHEA-Logger');Level=@(1,2,3);StartTime=(Get-Date).AddDays(-30)} -ErrorAction SilentlyContinue
+$o.events=@($ev | Group-Object ProviderName,Id,Level | ForEach-Object {[ordered]@{provider=$_.Group[0].ProviderName;id=$_.Group[0].Id;level=[int]$_.Group[0].Level;count=$_.Count;last=$_.Group[0].TimeCreated.ToUniversalTime().ToString('o')}})
 $o.volumes=@(Get-Volume | Where-Object DriveLetter | ForEach-Object {[ordered]@{letter=[string]$_.DriveLetter;health=[string]$_.HealthStatus;status=[string]$_.OperationalStatus}})
 $o | ConvertTo-Json -Depth 6 -Compress
 """  # noqa: E501
@@ -111,7 +111,7 @@ def normalize_windows(raw: dict) -> dict:
     if raw.get("smart_error") or not smart:
         notes.append("tabela SMART completa indisponível sem administrador; usados os contadores do Windows")
     events = [{"provider": e.get("provider", ""), "id": int(e.get("id", 0)), "count": int(e.get("count", 0)),
-               "last": e.get("last")} for e in _as_list(raw.get("events"))]
+               "level": e.get("level"), "last": e.get("last")} for e in _as_list(raw.get("events"))]
     volumes = [{"letter": v.get("letter"), "health": v.get("health") or ""} for v in _as_list(raw.get("volumes"))]
     return {"platform": "windows", "disks": disks, "events": events, "volumes": volumes, "notes": notes}
 
@@ -217,7 +217,9 @@ def analyze(data: dict) -> dict:
             findings.append(_f("critical", name, "nvme_warning", "o SSD NVMe sinaliza alerta crítico"))
         if nv.get("media_errors"):
             findings.append(_f("critical", name, "media_errors", f"{nv['media_errors']} erros de mídia no NVMe"))
-        used = nv.get("percentage_used") or rel.get("wear")
+        used = nv.get("percentage_used") if nv else rel.get("wear")
+        if used == 0 and (d.get("media") or "").upper() != "SSD":
+            used = None  # disco virtual ou HD informa 0 sem medir desgaste
         if used is not None and used >= 70 and not any(f["code"] == "life" and f["disk"] == name for f in findings):
             findings.append(_f("critical" if used >= 90 else "warn", name, "life", f"desgaste: {used}% da vida útil"))
         temp_attr = _first(s, TEMPERATURE)
@@ -234,6 +236,9 @@ def analyze(data: dict) -> dict:
                         "power_on_hours": hours, "temperature_c": temp,
                         "life_left_pct": life.get("cur") if life else (100 - used if used is not None else None)})
     for e in data.get("events", []):
+        # Só erro (1, 2) e alerta (3). O mesmo id pode ser informativo: Ntfs 98 também diz "volume saudável".
+        if e.get("level") is not None and e["level"] not in (1, 2, 3):
+            continue
         prov = (e.get("provider") or "").lower().replace("microsoft-windows-", "")
         if prov == "whea-logger":
             level = "critical" if e.get("id") in WHEA_FATAL else "warn"
