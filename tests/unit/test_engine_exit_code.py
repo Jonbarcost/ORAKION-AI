@@ -37,3 +37,11 @@ def test_installer_script_is_utf8_with_bom():
     raw = (Path(__file__).resolve().parents[2] / "packaging" / "windows" / "installer.nsi").read_bytes()
     assert raw.startswith(b"\xef\xbb\xbf")
     raw[3:].decode("utf-8")
+
+
+def test_installer_messageboxes_do_not_block_silent_install():
+    """Em /S nenhuma MessageBox pode esperar clique: todas precisam de /SD (achado do Windows físico)."""
+    src = (Path(__file__).resolve().parents[2] / "packaging" / "windows" / "installer.nsi").read_text("utf-8-sig")
+    boxes = [ln for ln in src.splitlines() if ln.strip().startswith("MessageBox")]
+    assert boxes
+    assert all("/SD " in ln for ln in boxes), [ln for ln in boxes if "/SD " not in ln]

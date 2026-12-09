@@ -70,6 +70,8 @@
 - O atalho "Diagnóstico ORAKION" agora recalcula o SHA-256 de todos os modelos (`--deep`). No teste em
   máquina física, um modelo corrompido no disco depois da instalação aparecia como OK no diagnóstico rápido,
   que só confere o tamanho.
+- Instalação silenciosa (`/S`) não abre mais janelas que esperam clique: todas as mensagens têm resposta
+  padrão (`/SD`), e um pacote de modelos com arquivo divergente termina com código de saída 3.
 
 ## [0.2.0.dev0] — 2026-12-07 (experimental, não homologado)
 ### Mudado

@@ -18,6 +18,7 @@ não como homologação de desempenho.
 | A3 | Diagnóstico dizia "[OK] engine" com o motor sem executar | Falha escondida | Corrigido em `f6e2224` (código de saída conferido) |
 | A4 | Atalho "Diagnóstico ORAKION" só conferia o tamanho dos modelos | Modelo corrompido no disco aparecia como OK | Corrigido em `b61d195` (`--deep`) |
 | A5 | A conferência de SHA-256 logo após gravar lê pelo cache do Windows | Uma gravação perdida passa como íntegra até o cache ser descartado | **Aberto** (ver 2.2) |
+| A7 | Instalação silenciosa (`/S`) abria uma janela de aviso que esperava clique | Automação travada até alguém clicar OK | Corrigido (todas as mensagens com `/SD`; código de saída 3 para pacote divergente) |
 | A6 | Barra de status mostra "● Pronto" com "Modelo: nenhum" | Mensagem contraditória | **Aberto** (cosmético) |
 
 ## 2. O que funcionou
