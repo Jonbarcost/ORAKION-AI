@@ -193,7 +193,7 @@ Section "ORAKION AI" SecMain
 
   CreateDirectory "$SMPROGRAMS\ORAKION AI"
   CreateShortcut "$SMPROGRAMS\ORAKION AI\ORAKION AI.lnk" "$INSTDIR\OrakionAI.exe" "" "$INSTDIR\OrakionAI.exe" 0
-  CreateShortcut "$SMPROGRAMS\ORAKION AI\Diagnóstico ORAKION.lnk" "$SYSDIR\cmd.exe" '/k ""$INSTDIR\orakion.exe" diagnose --engine"' "$INSTDIR\OrakionAI.exe" 0
+  CreateShortcut "$SMPROGRAMS\ORAKION AI\Diagnóstico ORAKION.lnk" "$SYSDIR\cmd.exe" '/k ""$INSTDIR\orakion.exe" diagnose --engine --deep"' "$INSTDIR\OrakionAI.exe" 0
   CreateShortcut "$SMPROGRAMS\ORAKION AI\Desinstalar ORAKION AI.lnk" "$INSTDIR\Desinstalar ORAKION AI.exe"
   CreateShortcut "$DESKTOP\ORAKION AI.lnk" "$INSTDIR\OrakionAI.exe" "" "$INSTDIR\OrakionAI.exe" 0
 

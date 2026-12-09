@@ -67,6 +67,9 @@
   - o diagnóstico mostrava o motor como OK sem ele executar; agora o código de saída é conferido e traduzido;
   - os acentos do instalador saíam errados ("DiagnÃ³stico"): o script NSIS agora é UTF-8 com BOM e o
     `makensis` recebe `/INPUTCHARSET UTF8`.
+- O atalho "Diagnóstico ORAKION" agora recalcula o SHA-256 de todos os modelos (`--deep`). No teste em
+  máquina física, um modelo corrompido no disco depois da instalação aparecia como OK no diagnóstico rápido,
+  que só confere o tamanho.
 
 ## [0.2.0.dev0] — 2026-12-07 (experimental, não homologado)
 ### Mudado
