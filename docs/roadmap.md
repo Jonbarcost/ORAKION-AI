@@ -5,10 +5,22 @@ Estados: Planejada · Em Desenvolvimento · Implementada · Testada · Homologad
 ## Próxima etapa — homologar a 0.3.0 (pré-requisito para promover a versão)
 | Item | Estado | Depende de |
 |---|---|---|
-| Validação física em Windows 11 x64, 16 GB, sem GPU (roteiro em `docs/instalacao/windows.md` §6) | Bloqueada | máquina física do proprietário |
+| Validação física em Windows 11 x64, 16 GB, sem GPU (roteiro em `docs/instalacao/windows.md` §6) | Em Desenvolvimento: teste funcional em curso numa máquina com SSD degradado; a validação de desempenho exige disco saudável | SSD novo |
 | Revisão independente dos incrementos 0.2 e 0.3 (lista em `AGENTS.md`) | Planejada | Codex ou revisor humano |
 | Pacote real de modelos (~20 GB) montado e conferido pelo proprietário | Planejada | proprietário |
 | Assinatura de código do instalador (evitar alerta SmartScreen) | Planejada | certificado do proprietário |
+
+## 0.4 — Robustez de integridade e hardware (achados do Windows físico)
+Detalhes em `docs/reports/2026-12-09-achados-windows-fisico.md`.
+
+| Item | Estado | Prioridade |
+|---|---|---|
+| SHA-256 por bloco no manifesto: localizar dano, reparo automático por HTTP Range, conferência por amostragem | Planejada | alta |
+| Verificação sem cache do sistema (`FILE_FLAG_NO_BUFFERING` / `O_DIRECT`) em `pack verify`, importação e `--deep` | Planejada | alta |
+| Gravação durável de modelos (write-through/`fsync`) e conferência posterior sem cache | Planejada | média |
+| Instalação, cópia e reparo retomáveis após queda (estado por bloco) | Planejada | média |
+| Diagnóstico de saúde do disco (eventos `disk`/`Ntfs`, SMART, estado do volume) | Planejada | média |
+| Barra de status coerente sem modelo ("Sem modelo" em vez de "Pronto") | Planejada | baixa |
 
 ## 0.4 — Qualidade e alcance
 - Revisão 1.2 dos avaliadores do LAB e nova rodada completa dev + holdout (execuções parciais não contam).
