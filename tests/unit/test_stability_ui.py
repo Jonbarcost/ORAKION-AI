@@ -107,18 +107,18 @@ def test_warm_up_loads_the_conversation_model_before_the_window(ctx_factory):
     assert empty.chat.warm_up()["status"] in ("no_model", "ready")
 
 
-def test_splash_paints_orak_typing_and_rotates_phrases():
+def test_splash_is_only_a_small_orak_without_background():
+    from PySide6.QtCore import Qt
     from PySide6.QtWidgets import QApplication
 
-    from orakion.command.splash import PHRASE_S, PHRASES, SplashScreen
+    from orakion.command.splash import ORAK_HEIGHT, SplashScreen
 
     app = QApplication.instance() or QApplication([])
     sp = SplashScreen(progress=lambda: 0.5)
-    sp.resize(800, 500)
-    img = sp.grab().toImage()
-    assert sp.frames >= 1 and not img.isNull()
-    assert sp.phrase() == PHRASES[0]
-    sp._clock.restart()
-    assert PHRASES[int(PHRASE_S * 1.5 // PHRASE_S)] == PHRASES[1]
+    sp.show_centered()
+    app.processEvents()
+    assert sp.testAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+    assert sp.height() <= ORAK_HEIGHT + 10 and sp.width() < 220  # pequeno, só o ORAK
+    assert "50%" in sp.orak.toolTip()
     sp.stop()
     app.processEvents()

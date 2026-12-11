@@ -29,8 +29,8 @@
 - Testado: diretor de cenas (só em repouso, variedade, retorno ao repouso), subida pela janela com volta ao canto.
   Falta conferir o efeito visual e o custo de CPU no PC físico.
 
-## Adendo (2026-12-11): tela de preparação
-Ao abrir, aparece só o ORAK, grande, fazendo cenas em sequência (sem "subir"), com frases no estilo da preparação
-do Windows ("Preparando tudo para você", "Isso pode levar alguns minutos"…), a porcentagem da carga e o indicador
-girando. Enquanto isso o modelo de conversa é carregado (`ChatService.warm_up`); a janela principal só abre quando
-o ORAKION está pronto. Se a carga falhar, a janela abre e a barra mostra "Falhou" com o motivo.
+## Adendo (2026-12-11): preparação ao abrir
+Ao abrir, aparece só o ORAK, pequeno (170 px), sobre a área de trabalho, sem fundo e sem texto, fazendo cenas em
+sequência (sem "subir"). Enquanto isso o modelo de conversa é carregado (`ChatService.warm_up`); quando o ORAKION
+fica pronto, o ORAK some e a janela principal abre sozinha. A porcentagem fica na dica do ORAK. Se a carga falhar,
+a janela abre e a barra mostra "Falhou" com o motivo.

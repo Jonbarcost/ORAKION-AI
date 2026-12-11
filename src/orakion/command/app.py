@@ -1639,7 +1639,7 @@ def engine_status(health: dict, pool, n_ready: int) -> tuple[str, str, str]:
 
 
 def prepare_with_splash(app, ctx) -> dict:
-    """Mostra "Preparando tudo para você" e carrega o modelo de conversa; volta quando está pronto (ou falhou)."""
+    """Mostra só o ORAK pequeno, em movimento, e carrega o modelo de conversa; volta quando está pronto (ou falhou)."""
     from PySide6.QtCore import QEventLoop
 
     from orakion.command.splash import SplashScreen
@@ -1649,7 +1649,7 @@ def prepare_with_splash(app, ctx) -> dict:
         return st.get("fraction") if st else None
 
     splash = SplashScreen(progress=frac)
-    splash.showFullScreen()
+    splash.show_centered()
     app.processEvents()
     result: dict = {}
     loop = QEventLoop()
