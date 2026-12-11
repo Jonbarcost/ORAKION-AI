@@ -415,7 +415,13 @@ def test_official_logo_is_used_in_sidebar_welcome_and_icon(qapp, win):
     assert logo is not None and logo.isVisible() and logo.accessibleName() == "Logo ORAKION"
     assert not win.windowIcon().isNull()
     html = win.chat_page.view.toHtml()
-    assert "brand:simbolo" in html and "logo provisório" not in html
+    assert "Inteligência local" not in html and "Enter" not in html  # tela inicial limpa (ADR-0017)
+    page = win.chat_page
+    img0 = page.grab().toImage()
+    c = page.view.geometry().center()
+    # marca d'água: o ponto vermelho do símbolo, em baixa opacidade, no centro da área da conversa
+    assert img0.pixelColor(c.x(), c.y() - 4).red() > img0.pixelColor(page.view.geometry().left() + 8,
+                                                                      page.view.geometry().top() + 8).red() + 6
     pm = brand.pixmap(brand.SYMBOL, 64, dpr=2.0)
     img = pm.toImage()
     assert img.width() == 128 and img.pixelColor(42, 86).alpha() == 0  # interior vazado do anel
