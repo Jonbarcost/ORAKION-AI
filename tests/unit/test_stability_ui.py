@@ -3,12 +3,14 @@ registro de falhas (ORA-4) e proteção de memória do modelo de busca (ORA-3)."
 
 from __future__ import annotations
 
+import os
 import sys
 import threading
 from pathlib import Path
 
 import pytest
 
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")  # CI sem tela: janelas Qt só fora da tela
 pytest.importorskip("PySide6")
 
 from orakion import crashlog  # noqa: E402
