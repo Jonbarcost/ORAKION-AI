@@ -11,8 +11,12 @@ Estado: **Aceita e implementada em parte (2026-12-11)**, emendada pela ADR-0015.
 - confirmação na interface (sim/não ou palavra EXECUTAR), tempo limite, saída guardada, auditoria de cada passo;
 - sem interface (gateway/CLI), o que exige confirmação é recusado.
 
-**Ainda não implementado:** elevação para administrador (o comando roda sem privilégio e a proposta avisa quando
-precisa), ações tipadas com desfazer (ADR-0015), tarefas longas em segundo plano com progresso.
+- elevação para administrador (2026-12-11): comando que exige administrador, com o ORAKION sem privilégio, roda
+  num PowerShell elevado aberto pelo UAC do Windows (o usuário decide ali, depois da confirmação do ORAKION);
+  negar o UAC vira "recusado". No Linux usa `sudo -n`. Desligável na política (`elevar_administrador = false`).
+  Testado só com dublês; o caminho real do UAC **ainda não foi executado em Windows físico**.
+
+**Ainda não implementado:** ações tipadas com desfazer (ADR-0015), tarefas longas em segundo plano com progresso.
 A política editável, os níveis de risco e as regras de auditoria continuam valendo; a base da execução passa a ser
 a camada de ações tipadas da ADR-0015, e a ferramenta `shell` vira a saída de emergência.
 

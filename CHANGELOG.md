@@ -29,6 +29,12 @@
 - Prompt de sistema com identidade do ORAK, método de simular antes de concluir e regras de honestidade (ORA-7).
 - Enter envia a mensagem; Shift+Enter quebra a linha.
 
+### Adicionado (comandos como administrador — ADR-0014)
+- Comando que exige administrador abre o UAC do Windows só para ele (PowerShell elevado e oculto, saída lida de
+  arquivo temporário apagado em seguida); UAC negado vira "recusado"; no Linux, `sudo -n`.
+- Política: `elevar_administrador` (padrão: sim). O aviso de confirmação diz que o Windows vai pedir a permissão.
+- Sem validação em Windows físico ainda.
+
 ### Adicionado (comandos no computador — ADR-0014, primeira parte)
 - O ORAKION pode propor comandos (PowerShell/bash) e receber a saída real. Risco medido por regras fixas, política
   do proprietário (perfis Padrão, Técnico e Laboratório, listas de bloqueio), confirmação na tela e auditoria.

@@ -677,7 +677,7 @@ class ChatPage(QWidget):
         text = (f"O ORAKION quer executar este comando:\n\n{p['command']}\n\n"
                 f"Para quê: {p.get('purpose') or '(não informado)'}\n"
                 f"Risco: {self.LEVEL_LABEL.get(p['level'], p['level'])}"
-                + ("\nExige administrador." if p.get("admin") else "")
+                + ("\nExige administrador: o Windows vai pedir a permissão (UAC)." if p.get("admin") else "")
                 + ("" if p.get("reversible") else "\nPode não ser reversível."))
         if p["decision"] == "confirmar_digitando":
             from PySide6.QtWidgets import QInputDialog

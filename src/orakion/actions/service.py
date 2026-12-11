@@ -147,13 +147,76 @@ def run_command(command: str, timeout_s: int, cancelled: Callable[[], bool] = la
                    "cancelado" if cancelled() and status == "erro" else "")
 
 
+def is_elevated() -> bool:
+    """O ORAKION já roda como administrador (Windows) ou root (Linux)?"""
+    try:
+        if sys.platform == "win32":
+            import ctypes
+            return bool(ctypes.windll.shell32.IsUserAnAdmin())
+        return os.geteuid() == 0
+    except Exception:  # noqa: BLE001 - na dúvida, trata como não elevado
+        return False
+
+
+def _ps_quote(text: str) -> str:
+    return "'" + text.replace("'", "''") + "'"
+
+
+def run_elevated(command: str, timeout_s: int, cancelled: Callable[[], bool] = lambda: False) -> Outcome:
+    """Roda UM comando como administrador.
+
+    Windows: abre o pedido do UAC (o próprio Windows pergunta ao usuário; é uma barreira a mais, fora do ORAKION).
+    O comando roda num PowerShell elevado e oculto que grava a saída num arquivo temporário, lido depois.
+    Linux: `sudo -n` (só funciona se o sudo não pedir senha); senão recusa e explica.
+    """
+    if sys.platform != "win32":
+        return run_command("sudo -n bash -c " + _sh_quote(command), timeout_s, cancelled)
+    import tempfile
+    tmp = Path(tempfile.mkdtemp(prefix="orakion-adm-"))
+    script, out_f, code_f = tmp / "cmd.ps1", tmp / "saida.txt", tmp / "codigo.txt"
+    script.write_text(
+        "$ErrorActionPreference='Continue'\n"
+        "[Console]::OutputEncoding=[Text.Encoding]::UTF8\n"
+        f"$code = 0\ntry {{ & {{ {command} }} *>&1 | "
+        f"Out-File -FilePath {_ps_quote(str(out_f))} -Encoding utf8 -Width 4096\n"
+        "  if ($LASTEXITCODE) { $code = $LASTEXITCODE } elseif (-not $?) { $code = 1 } }\n"
+        f"catch {{ $_ | Out-File -FilePath {_ps_quote(str(out_f))} -Append -Encoding utf8; $code = 1 }}\n"
+        f"Set-Content -Path {_ps_quote(str(code_f))} -Value $code\n", encoding="utf-8-sig")
+    launcher = ("try { $p = Start-Process -FilePath powershell.exe -Verb RunAs -WindowStyle Hidden -PassThru "
+                "-ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File'," + _ps_quote(str(script))
+                + "; $p.WaitForExit(); exit 0 } catch { Write-Output 'UAC_RECUSADO'; exit 5 }")
+    started = run_command(launcher, timeout_s, cancelled)
+    try:
+        if "UAC_RECUSADO" in started.output:
+            return Outcome("recusado", detail="o pedido de administrador (UAC) foi negado no Windows",
+                           duration_s=started.duration_s)
+        if started.status != "executado":
+            return Outcome(started.status, detail=started.detail or "falha ao elevar", duration_s=started.duration_s)
+        out = out_f.read_text(encoding="utf-8-sig", errors="replace") if out_f.is_file() else ""
+        code = int(code_f.read_text(encoding="utf-8-sig").strip() or "1") if code_f.is_file() else None
+        if len(out) > MAX_OUTPUT_CHARS:
+            out = out[:MAX_OUTPUT_CHARS // 2] + "\n…(saída truncada)…\n" + out[-MAX_OUTPUT_CHARS // 2:]
+        return Outcome("executado", code, out, started.duration_s, "executado como administrador")
+    finally:
+        import shutil
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def _sh_quote(text: str) -> str:
+    return "'" + text.replace("'", "'\\''") + "'"
+
+
 class ActionService:
     def __init__(self, home: Path, audit, gate: ApprovalGate | None = None,
-                 runner: Callable[..., Outcome] = run_command):
+                 runner: Callable[..., Outcome] = run_command,
+                 elevated_runner: Callable[..., Outcome] = run_elevated,
+                 elevated: Callable[[], bool] = is_elevated):
         self.home = home
         self.audit = audit
         self.gate = gate or ApprovalGate()
         self.runner = runner
+        self.elevated_runner = elevated_runner
+        self.elevated = elevated
 
     def policy(self) -> pol_mod.Policy:
         return pol_mod.load(self.home)
@@ -191,7 +254,11 @@ class ActionService:
                     out = Outcome("recusado", detail=reason)
                     self._log(p, out, actor)
                     return out
-            out = self.runner(p.command, self.policy().timeout_s, cancelled)
+            pol = self.policy()
+            if p.admin and pol.elevate and not self.elevated():
+                out = self.elevated_runner(p.command, pol.timeout_s, cancelled)
+            else:
+                out = self.runner(p.command, pol.timeout_s, cancelled)
         self._log(p, out, actor)
         return out
 

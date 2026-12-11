@@ -37,6 +37,7 @@ class Policy:
     block: list[str] = field(default_factory=list)  # regex: sempre bloqueia
     timeout_s: int = 600
     enabled: bool = True
+    elevate: bool = True  # comando que exige administrador abre o UAC do Windows (o usuário ainda decide lá)
 
     def decide(self, command: str, a: Assessment) -> tuple[str, str]:
         low = command.lower()
@@ -53,7 +54,8 @@ class Policy:
         lines = ["# Política de comandos do ORAKION (ADR-0014). Editável só pelo proprietário.",
                  "# Decisões: direto | confirmar | confirmar_digitando | bloquear", "",
                  f'perfil = "{self.profile}"', f"habilitado = {str(self.enabled).lower()}",
-                 f"tempo_limite_s = {self.timeout_s}", "", "[niveis]"]
+                 f"tempo_limite_s = {self.timeout_s}",
+                 f"elevar_administrador = {str(self.elevate).lower()}", "", "[niveis]"]
         lines += [f'{lv} = "{self.levels[lv]}"' for lv in LEVELS]
         lines += ["", "[listas]",
                   "permitir = [" + ", ".join(f"'{p}'" for p in self.allow) + "]",
@@ -80,6 +82,7 @@ def load(home: Path) -> Policy:
     pol.block = [str(x) for x in lists.get("bloquear", [])]
     pol.timeout_s = int(data.get("tempo_limite_s", 600))
     pol.enabled = bool(data.get("habilitado", True))
+    pol.elevate = bool(data.get("elevar_administrador", True))
     for pat in pol.allow + pol.block:
         re.compile(pat)  # regex inválida falha aqui, não na hora de decidir
     return pol

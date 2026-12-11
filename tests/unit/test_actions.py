@@ -176,3 +176,48 @@ def test_model_proposes_command_and_gets_real_result(ctx_factory, monkeypatch):
     kinds = [e["type"] for e in evs]
     assert "action_proposal" in kinds and "action_result" in kinds
     assert "executar_comando" in json.dumps(eng.calls[0][1].tools)
+
+
+def test_admin_command_goes_to_elevated_runner_when_not_elevated(tmp_path):
+    calls = []
+
+    def elev(command, timeout_s, cancelled=lambda: False):
+        calls.append(command)
+        return Outcome("executado", 0, "ok elevado", 0.01, "executado como administrador")
+
+    svc = ActionService(tmp_path, Audit(), runner=fake_runner, elevated_runner=elev, elevated=lambda: False)
+    p = svc.propose("Restart-Service Spooler", "reiniciar a fila de impressão")
+    assert p.admin
+    threading.Timer(0.2, lambda: svc.gate.resolve(p.id, True)).start()
+    out = svc.execute(p, ask=lambda _p: None)
+    assert calls == ["Restart-Service Spooler"] and out.detail == "executado como administrador"
+    # leitura não eleva; já elevado não eleva de novo
+    assert svc.execute(svc.propose("Get-Volume")).output.startswith("saída de")
+    svc2 = ActionService(tmp_path, Audit(), runner=fake_runner, elevated_runner=elev, elevated=lambda: True)
+    p2 = svc2.propose("Restart-Service Spooler")
+    threading.Timer(0.2, lambda: svc2.gate.resolve(p2.id, True)).start()
+    assert svc2.execute(p2, ask=lambda _p: None).output.startswith("saída de") and len(calls) == 1
+
+
+def test_elevation_can_be_disabled_by_policy(tmp_path):
+    pol.save(tmp_path, pol.Policy(elevate=False))
+    assert pol.load(tmp_path).elevate is False
+    svc = ActionService(tmp_path, Audit(), runner=fake_runner,
+                        elevated_runner=lambda *a, **k: (_ for _ in ()).throw(AssertionError("elevou")),
+                        elevated=lambda: False)
+    p = svc.propose("Restart-Service Spooler")
+    threading.Timer(0.2, lambda: svc.gate.resolve(p.id, True)).start()
+    assert svc.execute(p, ask=lambda _p: None).status == "executado"
+
+
+def test_run_elevated_on_linux_uses_non_interactive_sudo(monkeypatch):
+    import sys as _sys
+
+    from orakion.actions import service as svc_mod
+    if _sys.platform == "win32":
+        return
+    seen = {}
+    monkeypatch.setattr(svc_mod, "run_command", lambda c, t, k=lambda: False: seen.setdefault("c", c) and
+                        Outcome("executado", 0, "", 0.0))
+    svc_mod.run_elevated("echo 'oi'", 5)
+    assert seen["c"] == "sudo -n bash -c 'echo '\\''oi'\\'''"
