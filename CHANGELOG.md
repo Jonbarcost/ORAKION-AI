@@ -29,6 +29,10 @@
 - Prompt de sistema com identidade do ORAK, método de simular antes de concluir e regras de honestidade (ORA-7).
 - Enter envia a mensagem; Shift+Enter quebra a linha.
 
+### Adicionado (comandos no computador — ADR-0014, primeira parte)
+- O ORAKION pode propor comandos (PowerShell/bash) e receber a saída real. Risco medido por regras fixas, política
+  do proprietário (perfis Padrão, Técnico e Laboratório, listas de bloqueio), confirmação na tela e auditoria.
+
 ### Mudado (ADR-0017, pedido do proprietário)
 - Tela inicial limpa: só a marca d'água do símbolo, centralizada. Barra de status só com o estado do motor e a versão.
 - ORAK vivo em repouso: olhar para cima, cochilo, giro, giro de 360° da cabeça, brincadeira, subir pela tela,

@@ -1,6 +1,18 @@
 # ADR-0014 — Execução de comandos no computador com política editável pelo proprietário
 
-Estado: **Proposta, emendada pela ADR-0015** (Planejada; nada implementado). Data: 2026-12-09.
+Estado: **Aceita e implementada em parte (2026-12-11)**, emendada pela ADR-0015. Data original: 2026-12-09.
+
+**Implementado (testado com dupla de teste e execução real em bash; não homologado):**
+- ferramenta `executar_comando` no ciclo agente (ADR-0016), oferecida ao modelo só quando o pedido sugere ação;
+- classificador determinístico `orakion/actions/risk.py` (leitura, alteração, profunda, destrutiva; comando
+  composto vale pelo trecho mais grave; desconhecido nunca é leitura);
+- política `ORAKION_HOME/policy/comandos.toml` com perfis Padrão, Técnico (padrão) e Laboratório, listas de
+  permissão e bloqueio, versionada e auditada; perfil escolhido em Configurações;
+- confirmação na interface (sim/não ou palavra EXECUTAR), tempo limite, saída guardada, auditoria de cada passo;
+- sem interface (gateway/CLI), o que exige confirmação é recusado.
+
+**Ainda não implementado:** elevação para administrador (o comando roda sem privilégio e a proposta avisa quando
+precisa), ações tipadas com desfazer (ADR-0015), tarefas longas em segundo plano com progresso.
 A política editável, os níveis de risco e as regras de auditoria continuam valendo; a base da execução passa a ser
 a camada de ações tipadas da ADR-0015, e a ferramenta `shell` vira a saída de emergência.
 

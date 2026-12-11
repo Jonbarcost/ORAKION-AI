@@ -14,6 +14,7 @@ from collections.abc import Iterator
 from dataclasses import replace
 
 from orakion import __version__
+from orakion.actions.service import ACTION_TOOL
 from orakion.core.classifier import classify
 from orakion.core.modes import CognitiveMode, get_mode, system_prompt
 from orakion.core.reasoning import (
@@ -99,8 +100,10 @@ class ChatService:
     def __init__(self, *, catalog: ModelCatalog, pool: ModelPool, sessions: SessionStore, tasks: TaskStore,
                  audit: AuditLog, ctx_size: int, budget_provider=None, manual_routing: bool = False,
                  memory: MemoryStore | None = None, knowledge: KnowledgeStore | None = None,
-                 tools_enabled: bool = True):
+                 tools_enabled: bool = True, actions=None):
         self.tools_enabled = tools_enabled  # ferramentas de leitura/cálculo (ADR-0016)
+        self.actions = actions  # execução de comandos sob a política do proprietário (ADR-0014/0015)
+        self.interactive = False  # a interface desktop liga: há quem confirme comandos
         self.memory = memory
         self.knowledge = knowledge
         self.catalog = catalog
@@ -231,9 +234,15 @@ class ChatService:
                 if family == "default":
                     over["temperature"] = m.temperature
                 tools = (tool_schemas() if fam.supports_tools and self.tools_enabled and wants_tools(text, profile)
-                         else None)
-                if tools:
-                    messages = [replace(messages[0], content=messages[0].content + "\n" + TOOLS_NOTE)] + messages[1:]
+                         else [])
+                notes = [TOOLS_NOTE] if tools else []
+                if fam.supports_tools and self.actions is not None and wants_actions(text):
+                    tools = tools + [ACTION_TOOL]
+                    notes.append(ACTIONS_NOTE)
+                tools = tools or None
+                if notes:
+                    messages = [replace(messages[0], content=messages[0].content + "\n" + "\n".join(notes))] \
+                        + messages[1:]
                 params = GenerationParams(max_tokens=limit, timeout_s=timeout, seed=seed, tools=tools, **over)
                 inner = CancelToken()
                 unlink = cancel.on_cancel(lambda: inner.cancel(cancel.reason or "user"))
@@ -291,7 +300,10 @@ class ChatService:
                                                   "function": {"name": c.get("name", ""),
                                                                "arguments": c.get("arguments") or "{}"}})
                                 yield {"type": "tool", "name": c.get("name"), "phase": "start"}
-                                res = execute_tool(c.get("name", ""), c.get("arguments"))
+                                if c.get("name") == "executar_comando" and self.actions is not None:
+                                    res = yield from self._run_action(c.get("arguments"), inner, tid, corr)
+                                else:
+                                    res = execute_tool(c.get("name", ""), c.get("arguments"))
                                 tool_log.append({"name": c.get("name"), "ok": res["ok"],
                                                  "error": res.get("error")})
                                 yield {"type": "tool", "name": c.get("name"), "phase": "done", "ok": res["ok"]}
@@ -418,6 +430,26 @@ class ChatService:
             with self._active_lock:
                 self._active.pop(tid, None)
 
+    def _run_action(self, arguments, cancel: CancelToken, tid: str, corr: str):
+        """Comando proposto pelo modelo: política → (confirmação na interface) → execução → resultado ao modelo."""
+        import json
+
+        try:
+            args = json.loads(arguments) if isinstance(arguments, str) else (arguments or {})
+            command = str(args.get("comando") or args.get("command") or "").strip()
+        except ValueError:
+            command, args = "", {}
+        if not command:
+            return {"ok": False, "error": "informe o comando em 'comando'"}
+        p = self.actions.propose(command, str(args.get("motivo", "")))
+        yield {"type": "action_proposal", "proposal": p.to_dict(), "task_id": tid}
+        ask = (lambda _p: None) if self.interactive else None
+        out = self.actions.execute(p, ask=ask, cancelled=lambda: cancel.cancelled)
+        yield {"type": "action_result", "proposal_id": p.id, "outcome": out.to_dict(), "task_id": tid}
+        return {"ok": out.status == "executado", "result": {"status": out.status, "exit_code": out.exit_code,
+                                                              "output": out.output, "detail": out.detail,
+                                                              "level": p.level}}
+
     def _preload(self, model, decision, cancel: CancelToken) -> Iterator[dict]:
         """Carrega o modelo numa thread e emite o progresso; cancelamento interrompe a carga."""
         err: list[BaseException] = []
@@ -522,6 +554,18 @@ TOOLS_NOTE = ("Você tem ferramentas de verificação: 'calcular' (contas exatas
               "conferiu.")
 _TOOL_HINT = re.compile(r"\b(0x[0-9a-f]+|mov|lea|imul|mul|cdq|shr|sar|eax|edi|rax|rdi)\b|\d\s*[-+*/%^]\s*\d|"
                         r"\b(calcule|quanto (é|vale|dá)|resultado|resto|divis)", re.IGNORECASE)
+
+
+ACTIONS_NOTE = ("Você pode propor comandos no computador do usuário com 'executar_comando' (um por vez). Diagnostique "
+                "primeiro com comandos de leitura. O ORAKION aplica a política do proprietário e pede confirmação; "
+                "relate o resultado real, inclusive erros e recusas.")
+_ACTION_HINT = re.compile(r"\b(execut|rode|roda|rodar|verifique|verificar|confira|configur|desfragment|otimiz|"
+                          r"no meu (pc|computador)|neste (pc|computador)|meu ip|endereço ip|espaço (livre|em disco)|"
+                          r"reinici|instal|desinstal|serviço|processo|mostre|liste|limpe|libere)", re.IGNORECASE)
+
+
+def wants_actions(text: str) -> bool:
+    return bool(_ACTION_HINT.search(text or ""))
 
 
 def wants_tools(text: str, profile) -> bool:

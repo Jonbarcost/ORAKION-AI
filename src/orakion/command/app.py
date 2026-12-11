@@ -628,6 +628,13 @@ class ChatPage(QWidget):
         elif t == "reasoning":
             b = ev.get("budget")
             self.meta.setText("Raciocinando…" + (f" {ev.get('tokens')}/{b} tokens" if b else ""))
+        elif t == "action_proposal":
+            self._on_action_proposal(ev["proposal"])
+        elif t == "action_result":
+            o = ev["outcome"]
+            self.meta.setText({"executado": f"Comando executado (código {o.get('exit_code')})",
+                               "recusado": "Comando recusado", "bloqueado": "Comando bloqueado pela política",
+                               "tempo_esgotado": "Comando passou do tempo limite"}.get(o["status"], "Falha no comando"))
         elif t == "context":
             last["citations"] = ev["citations"]
         elif t == "verification":
@@ -654,6 +661,35 @@ class ChatPage(QWidget):
             last["content"] = last["content"] or f"Erro {ev['code']}: {ev['message']}"
             self.meta.setText(ev["code"])
             self.render()
+
+    LEVEL_LABEL = {"leitura": "Leitura (não altera nada)", "alteracao": "Alteração reversível",
+                   "profunda": "Profunda (disco, rede, sistema)", "destrutiva": "DESTRUTIVA (pode perder dados)"}
+
+    def _on_action_proposal(self, p: dict) -> None:
+        """Confirmação do proprietário para um comando proposto pelo modelo (ADR-0014)."""
+        from orakion.actions.policy import TYPED_WORD
+
+        gate = self.win.ctx.actions.gate if self.win.ctx.actions else None
+        if p["decision"] in ("direto", "bloquear") or gate is None:
+            self.meta.setText(f"Executando: {p['command'][:80]}" if p["decision"] == "direto" else
+                              "Comando bloqueado pela política")
+            return
+        text = (f"O ORAKION quer executar este comando:\n\n{p['command']}\n\n"
+                f"Para quê: {p.get('purpose') or '(não informado)'}\n"
+                f"Risco: {self.LEVEL_LABEL.get(p['level'], p['level'])}"
+                + ("\nExige administrador." if p.get("admin") else "")
+                + ("" if p.get("reversible") else "\nPode não ser reversível."))
+        if p["decision"] == "confirmar_digitando":
+            from PySide6.QtWidgets import QInputDialog
+
+            typed, ok = QInputDialog.getText(self, "Confirmar comando",
+                                             text + f"\n\nDigite {TYPED_WORD} para executar:")
+            gate.resolve(p["id"], bool(ok), typed or "")
+        else:
+            ans = QMessageBox.question(self, "Confirmar comando", text,
+                                       QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                                       QMessageBox.StandardButton.No)
+            gate.resolve(p["id"], ans == QMessageBox.StandardButton.Yes)
 
     def on_finished(self):
         self.token = None
@@ -1255,12 +1291,46 @@ class SettingsPage(QWidget):
         self.reduced.toggled.connect(lambda v: win.apply_ui(orak_reduced_motion=v))
         self.muted.toggled.connect(lambda v: win.apply_ui(orak_suggestions_muted=v))
         self.size.valueChanged.connect(self._size)
+        cmd_box = QGroupBox("Comandos no computador")
+        cmd_box.setObjectName("settings_commands")
+        from orakion.actions import policy as pol
+
+        cur = pol.load(win.ctx.config.home)
+        self.cmd_profile = QComboBox()
+        self.cmd_profile.setAccessibleName("Perfil de comandos")
+        for name in pol.PROFILES:
+            self.cmd_profile.addItem(name)
+        self.cmd_profile.setCurrentText(cur.profile if cur.profile in pol.PROFILES else pol.DEFAULT_PROFILE)
+        self.cmd_enabled = QCheckBox("Permitir que o ORAKION proponha comandos")
+        self.cmd_enabled.setChecked(cur.enabled)
+        cmd_note = QLabel("Padrão: alterações pedem confirmação e o destrutivo é bloqueado. Técnico: o destrutivo "
+                          "pede a palavra EXECUTAR. Laboratório: alterações rodam direto; o profundo confirma e o "
+                          "destrutivo pede EXECUTAR. Ajustes finos e listas de bloqueio: policy/comandos.toml.")
+        cmd_note.setObjectName("muted")
+        cmd_note.setWordWrap(True)
+        cl = QVBoxLayout(cmd_box)
+        for w in (self.cmd_enabled, self.cmd_profile, cmd_note):
+            cl.addWidget(w)
+        self.cmd_profile.currentTextChanged.connect(self._save_policy)
+        self.cmd_enabled.toggled.connect(self._save_policy)
         lay = QVBoxLayout(self)
         lay.setContentsMargins(20, 16, 20, 16)
         lay.addWidget(title)
         lay.addWidget(box)
+        lay.addWidget(cmd_box)
         lay.addStretch(1)
         lay.addLayout(slot_row(self))
+
+    def _save_policy(self, *_):
+        """Mudança de política só pela interface (nunca pelo modelo): versionada e auditada."""
+        from orakion.actions import policy as pol
+
+        home = self.win.ctx.config.home
+        cur = pol.load(home)
+        name = self.cmd_profile.currentText()
+        cur.profile, cur.levels = name, dict(pol.PROFILES[name])
+        cur.enabled = self.cmd_enabled.isChecked()
+        pol.save(home, cur, self.win.ctx.audit)
 
     def _size(self, v: int):
         self.size_lbl.setText(f"Tamanho: {v} px")
@@ -1286,6 +1356,7 @@ class MainWindow(QMainWindow):
         self.ui = UiSettings.load(self._ui_path)
         # decisão do proprietário (2026-12-11): o ORAK não tem botão de ligar/desligar e se move sozinho
         self.ui.update(orak_enabled=True, orak_reduced_motion=False)
+        ctx.chat.interactive = True  # há uma pessoa para confirmar comandos propostos pelo modelo
         self.orak_machine = OrakStateMachine()
 
         side = QWidget()

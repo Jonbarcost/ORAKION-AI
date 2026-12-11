@@ -119,6 +119,7 @@ class AppContext:
     pool: ModelPool | None = None
     memory: MemoryStore | None = None
     knowledge: KnowledgeStore | None = None
+    actions: object | None = None
     closed: bool = False
 
     def close(self) -> None:
@@ -202,10 +203,15 @@ def create_app_context(home: Path | None = None, *, engine: ChatEngine | None = 
     eng = EngineFacade(pool, probe)
     memory = MemoryStore(db, audit)
     knowledge = KnowledgeStore(db, audit, embedder_provider=make_embedder_provider(cfg, catalog, engine is not None))
+    from orakion.actions.service import ActionService
+
+    actions = ActionService(cfg.home, audit)
     chat = ChatService(catalog=catalog, pool=pool, sessions=sessions, tasks=tasks, audit=audit,
                        ctx_size=cfg.engine.ctx_size, budget_provider=lambda: hardware_budget(gpu),
-                       manual_routing=cfg.routing_mode == "manual", memory=memory, knowledge=knowledge)
+                       manual_routing=cfg.routing_mode == "manual", memory=memory, knowledge=knowledge,
+                       actions=actions)
     audit.record(actor="system", action="system.started",
                  detail={"version": __version__, "recovered_tasks": len(recovered),
                          "egress_blocked": network.guard_active()})
-    return AppContext(cfg, db, audit, catalog, sessions, tasks, eng, chat, recovered, pool, memory, knowledge)
+    return AppContext(cfg, db, audit, catalog, sessions, tasks, eng, chat, recovered, pool, memory, knowledge,
+                      actions)
