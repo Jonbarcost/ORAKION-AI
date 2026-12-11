@@ -427,7 +427,7 @@ class ChatPage(QWidget):
             mt = m.get("metrics") or {}
             self.messages.append({"role": m["role"], "content": m["content"], "status": m["status"],
                                   "citations": mt.get("citations"), "answer_mode": mt.get("answer_mode"),
-                                  "incomplete": mt.get("incomplete")})
+                                  "incomplete": mt.get("incomplete"), "metrics": mt or None})
         self.render()
 
     def render(self):
@@ -501,6 +501,9 @@ class ChatPage(QWidget):
         lines = [f"# Conversa ORAKION AI — {to_local_display(utc_now())}", ""]
         for m in self.messages:
             lines += [f"## {'Você' if m['role'] == 'user' else 'ORAKION AI'}", "", m["content"], ""]
+            meta = export_metrics_line(m)
+            if meta:
+                lines += [meta, ""]
             if m.get("citations"):
                 lines += ["Fontes: " + "; ".join(f"[{c['label']}] {c['title']}" for c in m["citations"]), ""]
         Path(path).write_text("\n".join(lines), encoding="utf-8")
@@ -527,12 +530,24 @@ class ChatPage(QWidget):
                     out.append((Path(p).name, None, d))
                 except OrakionError as e:
                     out.append((Path(p).name, e.message, None))
+                except Exception as e:  # noqa: BLE001 - um anexo ruim não derruba os outros nem o programa
+                    out.append((Path(p).name, f"{type(e).__name__}: {e}", None))
             return out
+
+        def failed(msg: str):
+            self.attach.setEnabled(True)
+            self.meta.setText("Falha ao ler anexos")
+            self.win.orak_machine.warn(msg)
+            QMessageBox.warning(self, "Anexos", f"Não foi possível ler os anexos: {msg}")
 
         def done(res):
             self.attach.setEnabled(True)
             ok = [n for n, err, _ in res if not err]
             bad = [f"{n}: {err}" for n, err, _ in res if err]
+            sem = [d.get("semantic") or {} for _, err, d in res if not err and d]
+            weak = next((x.get("detail") for x in sem if x.get("status") == "falha"), None)
+            if weak:
+                self.win.orak_machine.warn("Anexo lido só com busca por palavras: " + weak)
             self._attachments += ok
             self.chips.setText("Anexos: " + ", ".join(self._attachments) if self._attachments else "")
             self.chips.setVisible(bool(self._attachments))
@@ -542,7 +557,7 @@ class ChatPage(QWidget):
                 QMessageBox.warning(self, "Anexos", "\n".join(bad))
             self.win.knowledge_page.refresh()
 
-        run_job(self, work, done, on_progress=lambda n: self.meta.setText(f"Lendo {n}…"))
+        run_job(self, work, done, on_failed=failed, on_progress=lambda n: self.meta.setText(f"Lendo {n}…"))
 
     # ------------------------------------------------------------------ envio
     def send(self):
@@ -587,6 +602,10 @@ class ChatPage(QWidget):
                 self._render_timer.start()
         elif t in ("status", "notice"):
             self.meta.setText(ev["text"])
+            if ev.get("kind") == "loading":
+                last["loading"] = ev["text"]
+                self.win.update_status()
+                self.render()
             if ev.get("kind") == "summarized":
                 last["answer_mode"] = "resumida"
                 last["content"] = ""
@@ -614,6 +633,7 @@ class ChatPage(QWidget):
             mt = ev.get("metrics") or {}
             last["incomplete"] = mt.get("incomplete")
             last["answer_mode"] = mt.get("answer_mode") or last.get("answer_mode")
+            last["metrics"] = mt or None
             if mt:
                 self.meta.setText(f"{mt.get('model_name', '')} · {mt.get('completion_tokens')} tokens · "
                                   f"{mt.get('tokens_per_s')} tok/s")
@@ -1432,11 +1452,10 @@ class MainWindow(QMainWindow):
         from orakion.guardian.network import offline_status
 
         eng = self.ctx.engine.health()
-        ok = eng.get("engine") != "indisponível"
-        self.st_core.setText("● Pronto" if ok else "● Motor ausente")
-        self.st_core.setStyleSheet(f"color: {'#6FCF97' if ok else theme.ACCENT};")
-        self.st_core.setToolTip("Motor de inferência local (llama.cpp)" + ("" if ok else ": reinstale ou rode o "
-                                                                             "diagnóstico"))
+        label, color, tip = engine_status(eng, self.ctx.pool, len(self.ctx.catalog.ready_models()))
+        self.st_core.setText(label)
+        self.st_core.setStyleSheet(f"color: {color};")
+        self.st_core.setToolTip(tip)
         try:
             m = self.ctx.catalog.selected()
             res = eng.get("resident") or []
@@ -1462,6 +1481,50 @@ class MainWindow(QMainWindow):
             self.chat_page.thread.wait(5000)
         self.ctx.close()
         super().closeEvent(e)
+
+
+def export_metrics_line(m: dict) -> str:
+    """Linha de métricas de uma resposta na conversa exportada (ORA-9)."""
+    if m.get("role") != "assistant":
+        return ""
+    mt = m.get("metrics") or {}
+    parts = []
+    if mt.get("model_name"):
+        parts.append(f"modelo: {mt['model_name']}")
+    if mt.get("mode"):
+        parts.append(f"modo: {mt['mode']}")
+    if mt.get("tokens_per_s") is not None:
+        parts.append(f"{mt['tokens_per_s']} tok/s")
+    if mt.get("completion_tokens") is not None:
+        parts.append(f"{mt['completion_tokens']} tokens")
+    if mt.get("total_ms") is not None:
+        parts.append(f"tempo total: {mt['total_ms'] / 1000:.1f} s")
+    if mt.get("ttft_ms") is not None:
+        parts.append(f"primeira palavra: {mt['ttft_ms'] / 1000:.1f} s")
+    if m.get("answer_mode") == "resumida":
+        parts.append("resumida")
+    if m.get("incomplete"):
+        parts.append("incompleta")
+    if m.get("status") in ("failed", "cancelled"):
+        parts.append({"failed": "falhou", "cancelled": "cancelada"}[m["status"]])
+    return ("_" + " · ".join(parts) + "_") if parts else ""
+
+
+def engine_status(health: dict, pool, n_ready: int) -> tuple[str, str, str]:
+    """Estado real do motor para a barra (ORA-5): ausente, carregando, falhou, sem modelo ou pronto."""
+    if str(health.get("version", "")).startswith("indisponível") or health.get("engine") == "indisponível":
+        return "● Motor ausente", theme.ACCENT, "Motor de inferência local não executa: reinstale ou rode o diagnóstico"
+    loading = pool.loading() if hasattr(pool, "loading") else None
+    if loading:
+        frac = loading.get("fraction")
+        pct = f" {int(frac * 100)}%" if isinstance(frac, (int, float)) and frac > 0 else ""
+        return f"● Carregando{pct}", "#F2C94C", f"Carregando o modelo há {int(loading.get('elapsed_s') or 0)} s"
+    fail = getattr(pool, "last_failure", None)
+    if fail and not health.get("resident"):
+        return "● Falhou", theme.ACCENT, f"Última carga do modelo falhou: {fail.get('error', '')[:300]}"
+    if n_ready == 0:
+        return "● Sem modelo", "#F2C94C", "Nenhum modelo pronto: instale ou importe um modelo na página Modelos"
+    return "● Pronto", "#6FCF97", "Motor de inferência local (llama.cpp) pronto"
 
 
 def main(home: str | None = None, argv: list[str] | None = None) -> int:
@@ -1493,8 +1556,18 @@ def main(home: str | None = None, argv: list[str] | None = None) -> int:
     except OrakionError as e:
         QMessageBox.critical(None, PRODUCT_NAME, e.message)
         return 1
+    from orakion import crashlog
+
+    logs_dir = ctx.config.logs_dir
+    prev = crashlog.install(logs_dir)
     win = MainWindow(ctx)
     win.show()
+    if prev and not shot:
+        where = prev.get("crash_log") or prev.get("faults_log") or str(logs_dir)
+        QMessageBox.information(win, PRODUCT_NAME,
+                                "A última sessão do ORAKION terminou de forma inesperada (falha, falta de memória "
+                                f"ou queda de energia).\n\nRegistro: {where}")
+        ctx.audit.record(actor="system", action="system.previous_session_aborted", detail=prev)
     if shot:
         from PySide6.QtCore import QTimer
 
@@ -1503,7 +1576,9 @@ def main(home: str | None = None, argv: list[str] | None = None) -> int:
             app.quit()
 
         QTimer.singleShot(2500, grab)
-    return app.exec()
+    code = app.exec()
+    crashlog.clean_exit(logs_dir)
+    return code
 
 
 if __name__ == "__main__":

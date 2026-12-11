@@ -21,6 +21,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import httpx
+import psutil
 
 from orakion.errors import EngineCrashed, EngineError, EngineUnavailable
 from orakion.guardian.redact import redact_text
@@ -59,11 +60,18 @@ class LlamaServerEngine:
     name = "llama.cpp/llama-server"
 
     def __init__(self, binary: Path, *, threads: int, ctx_size: int = 4096, start_timeout_s: float = 120.0,
-                 logs_dir: Path | None = None, max_restarts: int = 3, restart_window_s: float = 300.0):
+                 logs_dir: Path | None = None, max_restarts: int = 3, restart_window_s: float = 300.0,
+                 load_stall_s: float = 120.0, load_max_s: float = 3600.0):
         self.binary = Path(binary)
         self.threads = threads
         self.ctx_size = ctx_size
+        # Espera adaptativa: start_timeout_s é o mínimo; depois dele, a carga só falha se ficar SEM PROGRESSO
+        # por load_stall_s (memória, leitura de disco, CPU e log parados) ou passar do teto load_max_s.
         self.start_timeout_s = start_timeout_s
+        self.load_stall_s = load_stall_s
+        self.load_max_s = max(load_max_s, start_timeout_s)
+        self._abort = threading.Event()
+        self._load_state: dict = {"phase": "idle"}
         self.logs_dir = logs_dir
         self.max_restarts = max_restarts
         self.restart_window_s = restart_window_s
@@ -141,21 +149,69 @@ class LlamaServerEngine:
                 self._log_path = self.logs_dir / f"engine-{model_sha256[:8]}-{utc_now().replace(':', '')}.log"
                 log_f = open(self._log_path, "wb")  # noqa: SIM115 - mantido aberto pelo processo
             try:
+                flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)  # sem janela de console no Windows
                 self._proc = subprocess.Popen(cmd, stdout=log_f, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
-                                              env=env, cwd=str(Path(model_path).parent))
+                                              env=env, cwd=str(Path(model_path).parent), creationflags=flags)
             finally:
                 if log_f is not subprocess.DEVNULL:
                     log_f.close()
             self._model_path, self._model_sha = model_path, model_sha256
-            self._wait_ready()
+            try:
+                self._wait_ready(model_path)
+            except EngineUnavailable as e:
+                self._load_state = {**self._load_state, "phase": "failed", "error": e.message}
+                raise
+            self._load_state = {**self._load_state, "phase": "ready", "fraction": 1.0}
 
-    def _wait_ready(self) -> None:
-        deadline = time.monotonic() + self.start_timeout_s
+    def load_state(self) -> dict:
+        """Estado da carga do modelo: idle | loading | ready | failed, com fração estimada e tempo decorrido."""
+        return dict(self._load_state)
+
+    def abort_load(self) -> None:
+        """Interrompe uma carga em andamento (cancelamento do usuário ou encerramento do programa)."""
+        self._abort.set()
+
+    def _progress_sample(self) -> tuple[int, int, float, int]:
+        """(memória residente, bytes lidos, tempo de CPU, tamanho do log) do processo do motor."""
+        rss = read = log = 0
+        cpu = 0.0
+        try:
+            pr = psutil.Process(self._proc.pid)
+            rss = pr.memory_info().rss
+            cpu = sum(pr.cpu_times()[:2])
+            try:
+                read = pr.io_counters().read_bytes
+            except (AttributeError, psutil.Error):
+                read = 0
+        except (psutil.Error, AttributeError, TypeError):
+            pass
+        try:
+            log = self._log_path.stat().st_size if self._log_path else 0
+        except OSError:
+            log = 0
+        return rss, read, cpu, log
+
+    def _wait_ready(self, model_path: str | None = None) -> None:
+        self._abort.clear()
+        try:
+            size = Path(model_path).stat().st_size if model_path else 0
+        except OSError:
+            size = 0
+        t0 = time.monotonic()
+        last_change = t0
+        last = self._progress_sample()
+        self._load_state = {"phase": "loading", "fraction": 0.0 if size else None, "elapsed_s": 0.0,
+                            "model_bytes": size}
         with httpx.Client(timeout=2.0) as c:
-            while time.monotonic() < deadline:
+            while True:
+                now = time.monotonic()
+                elapsed = now - t0
+                if self._abort.is_set():
+                    self.unload()
+                    raise EngineUnavailable("Carga do modelo interrompida.")
                 if self._proc and self._proc.poll() is not None:
                     raise EngineUnavailable(
-                        f"Motor encerrou durante a inicialização (código {self._proc.returncode}). "
+                        f"Motor encerrou durante a inicialização ({describe_exit_code(self._proc.returncode)}). "
                         f"Últimas linhas do log: {self.log_tail()}"
                     )
                 try:
@@ -164,9 +220,25 @@ class LlamaServerEngine:
                         return
                 except httpx.HTTPError:
                     pass
+                cur = self._progress_sample()
+                rss, read, cpu, log = cur
+                if (rss > last[0] + 8 * 2**20 or read > last[1] + 8 * 2**20 or cpu > last[2] + 0.5
+                        or log != last[3]):
+                    last_change = now
+                    last = cur
+                frac = min(0.99, max(rss, read) / size) if size else None
+                self._load_state = {"phase": "loading", "fraction": frac, "elapsed_s": round(elapsed, 1),
+                                    "model_bytes": size}
+                stalled = now - last_change
+                if elapsed >= self.start_timeout_s and stalled >= self.load_stall_s:
+                    self.unload()
+                    raise EngineUnavailable(
+                        f"Motor sem progresso há {stalled:.0f}s durante a carga ({elapsed:.0f}s no total). "
+                        f"Últimas linhas do log: {self.log_tail()}")
+                if elapsed >= self.load_max_s:
+                    self.unload()
+                    raise EngineUnavailable(f"Motor não ficou pronto em {self.load_max_s:.0f}s")
                 time.sleep(0.25)
-        self.unload()
-        raise EngineUnavailable(f"Motor não ficou pronto em {self.start_timeout_s:.0f}s")
 
     def log_tail(self, n: int = 8) -> str:
         if not self._log_path or not self._log_path.is_file():

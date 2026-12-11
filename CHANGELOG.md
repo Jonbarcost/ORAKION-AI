@@ -7,6 +7,20 @@
   com três grupos (modelo isolado, motor sem modelo, motor com modelo). Emenda a ADR-0014: ações tipadas são a
   base da execução. Roadmap reorganizado em portões de qualidade; a validação física da 0.3 segue primeiro.
 
+### Corrigido (estabilidade em PC modesto — validação física, ciclo 1)
+- Carga do modelo sem tempo fixo (ORA-2): o motor espera enquanto houver progresso real (memória, leitura de
+  disco, CPU, log) e só falha se ficar parado por `load_stall_s` (120 s) ou passar de `load_max_s` (1 h). A carga
+  acontece ANTES do relógio da resposta, que não é mais consumido por um HD lento. Cancelar interrompe a carga.
+- Estado real na barra (ORA-5): Motor ausente, Carregando NN%, Falhou (com o motivo), Sem modelo ou Pronto. Um
+  modelo cuja carga falhou deixa de aparecer como "em memória".
+- "Carregando o modelo… NN% · 1 min 20 s" na conversa durante a carga (ORA-6).
+- Anexos (ORA-3): o modelo de busca só sobe se houver RAM livre (tamanho + 768 MiB); sem folga, o documento é
+  lido com busca por palavras e o ORAK avisa. Qualquer erro de um anexo vira mensagem, sem fechar o programa.
+- Registro de falhas (ORA-4): exceções em `logs/crash-*.log`, falhas nativas em `logs/faults.log`; se a sessão
+  anterior terminou de forma abrupta, a abertura seguinte avisa e aponta o registro.
+- Exportação da conversa com modelo, modo, tok/s, tokens, tempo total e tempo até a primeira palavra (ORA-9).
+- O motor não abre janela de console no Windows.
+
 ## [0.3.0.dev0] — 2026-12-07 (experimental, não homologado) — Missão M-0003
 ### Adicionado
 - Governança (ADR-0011): autorização experimental do proprietário, um estado distinto de homologação.

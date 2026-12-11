@@ -34,6 +34,7 @@ class ModelPool:
         self._res: dict[str, Resident] = {}
         self._lock = threading.RLock()
         self.events: list[dict] = []  # carregamentos/descargas (observabilidade)
+        self.last_failure: dict | None = None  # última carga que falhou (para a barra de status)
 
     def resident(self) -> list[dict]:
         with self._lock:
@@ -88,13 +89,48 @@ class ModelPool:
         try:
             with r.lock:
                 if r.engine.loaded_model() != sha:
-                    r.engine.load(model_path, sha, extra_args=plan.extra_args(mmproj), ctx_size=plan.ctx_size)
+                    try:
+                        r.engine.load(model_path, sha, extra_args=plan.extra_args(mmproj), ctx_size=plan.ctx_size)
+                    except Exception as e:
+                        # carga falhou: o modelo NÃO fica registrado como residente (a interface não pode dizer
+                        # "em memória" de um motor que não subiu)
+                        self.last_failure = {"at": time.time(), "sha256": sha, "error": getattr(e, "message", str(e))}
+                        with self._lock:
+                            if self._res.get(sha) is r and r.in_use <= 1:
+                                self._res.pop(sha, None)
+                        raise
+                    self.last_failure = None
                     self.events.append({"at": time.time(), "event": "loaded", "sha256": sha, "device": plan.device})
                 yield r.engine
         finally:
             with self._lock:
                 r.in_use -= 1
                 r.last_used = time.time()
+
+    def load_state(self, sha: str) -> dict:
+        """Estado da carga do motor reservado para `sha` (idle se não houver ou o motor não informar)."""
+        with self._lock:
+            r = self._res.get(sha)
+        fn = getattr(r.engine, "load_state", None) if r else None
+        return fn() if fn else {"phase": "idle"}
+
+    def abort_load(self, sha: str) -> None:
+        with self._lock:
+            r = self._res.get(sha)
+        fn = getattr(r.engine, "abort_load", None) if r else None
+        if fn:
+            fn()
+
+    def loading(self) -> dict | None:
+        """Primeira carga em andamento, para a barra de status: {sha256, fraction, elapsed_s} ou None."""
+        with self._lock:
+            items = list(self._res.items())
+        for sha, r in items:
+            fn = getattr(r.engine, "load_state", None)
+            st = fn() if fn else {}
+            if st.get("phase") == "loading":
+                return {"sha256": sha, **st}
+        return None
 
     def unload_all(self) -> None:
         with self._lock:

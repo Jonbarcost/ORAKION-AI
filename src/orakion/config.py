@@ -32,7 +32,9 @@ class EngineConfig:
     threads: int = 0  # 0 = automático (núcleos físicos)
     ctx_size: int = 8192
     max_resident: int = 2  # modelos simultaneamente carregados (limitado também pelo orçamento de memória)
-    start_timeout_s: float = 120.0
+    start_timeout_s: float = 120.0  # espera mínima; depois disso só falha se a carga parar de progredir
+    load_stall_s: float = 120.0  # carga sem nenhum progresso por este tempo = travada
+    load_max_s: float = 3600.0  # teto absoluto (HD muito lento ainda carrega; processo travado não espera para sempre)
     max_restarts: int = 3
     restart_window_s: float = 300.0
 

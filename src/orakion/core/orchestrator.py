@@ -182,7 +182,16 @@ class ChatService:
                 if decision.notice:
                     yield {"type": "notice", "text": decision.notice}
                 if model.sha256 not in resident:
-                    yield {"type": "status", "text": f"Carregando modelo {model.name} ({decision.plan.device})…"}
+                    yield {"type": "status", "kind": "loading", "fraction": 0.0, "elapsed_s": 0.0,
+                           "text": f"Carregando o modelo {model.name} ({decision.plan.device})…"}
+                    # A carga acontece ANTES do relógio da resposta: num HD lento ela leva minutos e não pode
+                    # consumir o tempo limite do modo. O progresso vai para a interface a cada segundo.
+                    yield from self._preload(model, decision, cancel)
+                    if cancel.cancelled:
+                        self._finish_cancelled(tid, corr, user_id, session_id, "", model, {}, state)
+                        yield {"type": "done", "status": "cancelled", "task_id": tid, "message_id": None,
+                               "metrics": {}}
+                        return
                     self.audit.record(actor="core", action="model.loaded", resource=model.id, correlation_id=corr,
                                       detail={"sha256": model.sha256, "device": decision.plan.device,
                                               "ctx": decision.plan.ctx_size, "kv": decision.plan.kv_cache_type})
@@ -371,6 +380,33 @@ class ChatService:
             with self._active_lock:
                 self._active.pop(tid, None)
 
+    def _preload(self, model, decision, cancel: CancelToken) -> Iterator[dict]:
+        """Carrega o modelo numa thread e emite o progresso; cancelamento interrompe a carga."""
+        err: list[BaseException] = []
+
+        def run():
+            try:
+                with self.pool.acquire(model.sha256, model.file_path, decision.plan, decision.mmproj):
+                    pass
+            except BaseException as e:  # noqa: BLE001 - repassado para a thread do pedido
+                err.append(e)
+
+        th = threading.Thread(target=run, name="orakion-model-load", daemon=True)
+        th.start()
+        last = 0.0
+        while th.is_alive():
+            th.join(0.5)
+            if cancel.cancelled:
+                self.pool.abort_load(model.sha256)
+            st = self.pool.load_state(model.sha256)
+            now = time.monotonic()
+            if st.get("phase") == "loading" and now - last >= 1.0:
+                last = now
+                yield {"type": "status", "kind": "loading", "fraction": st.get("fraction"),
+                       "elapsed_s": st.get("elapsed_s"), "text": loading_text(model.name, st)}
+        if err and not cancel.cancelled:
+            raise err[0]
+
     def _teach_only(self, intent, tid, corr, user_id, session_id):
         try:
             self.tasks.transition(tid, "running", "memorização explícita")
@@ -439,6 +475,15 @@ class ChatService:
 
 
 _EFFORT_UP = {"low": "medium", "medium": "high", "high": "high"}
+
+
+def loading_text(name: str, st: dict) -> str:
+    """'Carregando o modelo X… 45% · 1 min 20 s' (fração estimada pela memória e leitura do motor)."""
+    frac = st.get("fraction")
+    el = int(st.get("elapsed_s") or 0)
+    t = f"{el // 60} min {el % 60:02d} s" if el >= 60 else f"{el} s"
+    pct = f" {int(frac * 100)}%" if isinstance(frac, (int, float)) and frac > 0 else ""
+    return f"Carregando o modelo {name}…{pct} · {t}"
 
 
 def effort_for(model, mode_key: str) -> str:

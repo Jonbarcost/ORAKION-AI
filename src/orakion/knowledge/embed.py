@@ -30,6 +30,9 @@ def _free_port() -> int:
         return s.getsockname()[1]
 
 
+MIN_FREE_MARGIN = 768 * 2**20  # contexto, lotes e folga para o sistema
+
+
 class EmbeddingService:
     """Gerencia um llama-server de embeddings sob demanda."""
 
@@ -54,7 +57,15 @@ class EmbeddingService:
 
     def _start(self) -> None:
         import httpx
+        import psutil
 
+        # ORA-3: num PC de 16 GB com o modelo grande carregado, subir o servidor de busca pode esgotar a RAM e
+        # derrubar o programa. Sem folga, falha com mensagem clara; o documento fica com busca só lexical.
+        need = self.model_path.stat().st_size + MIN_FREE_MARGIN
+        free = psutil.virtual_memory().available
+        if free < need:
+            raise MemoryError(f"memória insuficiente para o modelo de busca: {free / 2**30:.1f} GiB livres, "
+                              f"precisa de {need / 2**30:.1f} GiB (feche o modelo grande ou use outra hora)")
         self._port = _free_port()
         args = [str(self.binary), "-m", str(self.model_path), "--embedding", "--pooling", "last", "-c", "2048",
                 "-b", "2048", "-ub", "2048", "-np", "1", "--host", "127.0.0.1", "--port", str(self._port),

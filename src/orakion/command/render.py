@@ -104,6 +104,9 @@ def conversation_html(messages: list[dict], code_store: list[str]) -> str:
             continue
         status = m.get("status")
         badge = {"cancelled": "cancelada", "failed": "falhou", "streaming": "gerando…"}.get(status, "")
+        loading = status == "streaming" and not m.get("content") and m.get("loading")
+        if loading:
+            badge = "carregando o modelo"
         if m.get("answer_mode") == "resumida":
             badge = (badge + " · " if badge else "") + "resumida"
         if m.get("incomplete"):
@@ -111,7 +114,7 @@ def conversation_html(messages: list[dict], code_store: list[str]) -> str:
         head = (f'<p style="margin-top:16px; margin-bottom:2px; color:{theme.MUTED}; font-size:11px; '
                 f'letter-spacing:1px;"><span style="color:{theme.ACCENT}">●</span>&nbsp; ORAKION'
                 + (f' &nbsp;·&nbsp; {html.escape(badge)}' if badge else "") + "</p>")
-        body = markdown_html(m["content"] or "…", code_store, i)
+        body = markdown_html(m["content"] or (m.get("loading") if loading else "") or "…", code_store, i)
         src = ""
         # só as fontes que a resposta realmente cita ([D1]…); trechos consultados e não usados não viram "fonte"
         cited = set(_CITE.findall(m.get("content") or ""))

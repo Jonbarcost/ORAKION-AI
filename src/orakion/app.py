@@ -145,6 +145,7 @@ def build_engine(cfg: Config) -> ChatEngine:
         )
     return LlamaServerEngine(binary, threads=cfg.engine.threads or default_threads(), ctx_size=cfg.engine.ctx_size,
                              start_timeout_s=cfg.engine.start_timeout_s, logs_dir=cfg.logs_dir,
+                             load_stall_s=cfg.engine.load_stall_s, load_max_s=cfg.engine.load_max_s,
                              max_restarts=cfg.engine.max_restarts, restart_window_s=cfg.engine.restart_window_s)
 
 

@@ -83,7 +83,7 @@ def test_cancel_during_reasoning_is_immediate_and_no_fallback(ctx_factory, monke
     out = []
     for ev in ctx.chat.chat("x", mode="instantaneo", cancel=tok):
         out.append(ev)
-        if ev["type"] == "reasoning" or (ev["type"] == "route"):
+        if ev["type"] == "reasoning":
             tok.cancel("user")
     assert out[-1]["status"] == "cancelled" and len(eng.calls) == 1
     # recuperação: a próxima pergunta, no mesmo motor, funciona normalmente
