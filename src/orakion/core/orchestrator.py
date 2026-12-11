@@ -7,6 +7,7 @@ persistência da resposta com métricas e procedência -> estado terminal -> aud
 
 from __future__ import annotations
 
+import re
 import threading
 import time
 from collections.abc import Iterator
@@ -36,6 +37,9 @@ from orakion.memory.intake import detect as detect_teach
 from orakion.memory.store import MemoryStore
 from orakion.model_manager.catalog import ModelCatalog
 from orakion.storage.db import LOCAL_USER_ID
+from orakion.tools.registry import execute as execute_tool
+from orakion.tools.registry import result_text as tool_result_text
+from orakion.tools.registry import schemas as tool_schemas
 
 MAX_INPUT_CHARS = 32_000
 # margem de raciocínio para famílias que sempre raciocinam (gpt-oss no esforço baixo)
@@ -94,7 +98,9 @@ def build_context(history: list[dict], mode: CognitiveMode, grounding: str = "")
 class ChatService:
     def __init__(self, *, catalog: ModelCatalog, pool: ModelPool, sessions: SessionStore, tasks: TaskStore,
                  audit: AuditLog, ctx_size: int, budget_provider=None, manual_routing: bool = False,
-                 memory: MemoryStore | None = None, knowledge: KnowledgeStore | None = None):
+                 memory: MemoryStore | None = None, knowledge: KnowledgeStore | None = None,
+                 tools_enabled: bool = True):
+        self.tools_enabled = tools_enabled  # ferramentas de leitura/cálculo (ADR-0016)
         self.memory = memory
         self.knowledge = knowledge
         self.catalog = catalog
@@ -224,7 +230,11 @@ class ChatService:
                 over = generation_overrides(family, decision.thinking, effort_for(model, m.key))
                 if family == "default":
                     over["temperature"] = m.temperature
-                params = GenerationParams(max_tokens=limit, timeout_s=timeout, seed=seed, **over)
+                tools = (tool_schemas() if fam.supports_tools and self.tools_enabled and wants_tools(text, profile)
+                         else None)
+                if tools:
+                    messages = [replace(messages[0], content=messages[0].content + "\n" + TOOLS_NOTE)] + messages[1:]
+                params = GenerationParams(max_tokens=limit, timeout_s=timeout, seed=seed, tools=tools, **over)
                 inner = CancelToken()
                 unlink = cancel.on_cancel(lambda: inner.cancel(cancel.reason or "user"))
                 timer = threading.Timer(timeout, lambda: inner.cancel("timeout"))
@@ -238,30 +248,56 @@ class ChatService:
                 meter = ReasoningMeter(budget) if budget else None
                 summarized = None  # motivo do estouro do raciocínio, quando houve síntese
                 incomplete = None
+                tool_rounds = 0
+                tool_log: list[dict] = []
                 try:
                     with self.pool.acquire(model.sha256, model.file_path, decision.plan, decision.mmproj) as engine:
                         self._engine_name, self._engine_version = engine.name, engine.version()
-                        for ev in engine.stream_chat(messages, params, inner):
-                            if ev.kind == "reasoning":
-                                # o raciocínio bruto não é exibido nem persistido; só o progresso
-                                reasoning_chars += len(ev.text)
-                                if meter and not parts and meter.observe(ev.text):
-                                    inner.cancel("reasoning_budget")
-                                    break
-                                if reasoning_chars - last_report >= 400:
-                                    last_report = reasoning_chars
-                                    yield {"type": "reasoning", "chars": reasoning_chars,
-                                           "tokens": meter.tokens if meter else None,
-                                           "budget": budget.reasoning_tokens if budget else None}
-                            elif ev.kind == "delta":
-                                if ttft is None:
-                                    ttft = time.perf_counter() - t0
-                                    if meter:
-                                        meter.stop()
-                                parts.append(ev.text)
-                                yield {"type": "delta", "text": ev.text}
-                            elif ev.kind == "done":
-                                usage, timings, finish = ev.usage, ev.timings, ev.finish_reason
+                        convo = list(messages)
+                        while True:
+                            calls: list[dict] = []
+                            for ev in engine.stream_chat(convo, params, inner):
+                                if ev.kind == "reasoning":
+                                    # o raciocínio bruto não é exibido nem persistido; só o progresso
+                                    reasoning_chars += len(ev.text)
+                                    if meter and not parts and meter.observe(ev.text):
+                                        inner.cancel("reasoning_budget")
+                                        break
+                                    if reasoning_chars - last_report >= 400:
+                                        last_report = reasoning_chars
+                                        yield {"type": "reasoning", "chars": reasoning_chars,
+                                               "tokens": meter.tokens if meter else None,
+                                               "budget": budget.reasoning_tokens if budget else None}
+                                elif ev.kind == "delta":
+                                    if ttft is None:
+                                        ttft = time.perf_counter() - t0
+                                        if meter:
+                                            meter.stop()
+                                    parts.append(ev.text)
+                                    yield {"type": "delta", "text": ev.text}
+                                elif ev.kind == "tool_call":
+                                    calls.append(ev.tool_call)
+                                elif ev.kind == "done":
+                                    usage, timings, finish = ev.usage, ev.timings, ev.finish_reason
+                            if not (calls and tools and tool_rounds < MAX_TOOL_ROUNDS and not inner.cancelled):
+                                break
+                            # ciclo agente: executa as ferramentas fora do modelo e devolve os resultados
+                            tool_rounds += 1
+                            api_calls = []
+                            results = []
+                            for i, c in enumerate(calls):
+                                cid = c.get("id") or f"call_{tool_rounds}_{i}"
+                                api_calls.append({"id": cid, "type": "function",
+                                                  "function": {"name": c.get("name", ""),
+                                                               "arguments": c.get("arguments") or "{}"}})
+                                yield {"type": "tool", "name": c.get("name"), "phase": "start"}
+                                res = execute_tool(c.get("name", ""), c.get("arguments"))
+                                tool_log.append({"name": c.get("name"), "ok": res["ok"],
+                                                 "error": res.get("error")})
+                                yield {"type": "tool", "name": c.get("name"), "phase": "done", "ok": res["ok"]}
+                                results.append(ChatMessage("tool", tool_result_text(res), tool_call_id=cid))
+                            convo = convo + [ChatMessage("assistant", "".join(parts), tool_calls=api_calls)] + results
+                            parts.clear()
                         empty = not "".join(parts).strip()
                         if meter and not cancel.cancelled and empty and (
                                 meter.exceeded or finish == "length" or inner.reason == "timeout"):
@@ -313,6 +349,8 @@ class ChatService:
                     metrics.update({"reasoning_budget": budget.to_dict(), "reasoning_tokens": meter.tokens,
                                     "reasoning_s": round(meter.elapsed(), 1) if meter.events else 0.0,
                                     "reasoning_exceeded": meter.exceeded})
+                if tool_log:
+                    metrics.update({"tool_calls": len(tool_log), "tools": tool_log})
                 if summarized:
                     metrics.update({"answer_mode": "resumida", "passes": 2, "summarized_reason": summarized})
                 if inner.cancelled and inner.reason == "timeout":
@@ -475,6 +513,20 @@ class ChatService:
 
 
 _EFFORT_UP = {"low": "medium", "medium": "high", "high": "high"}
+
+
+MAX_TOOL_ROUNDS = 4
+TOOLS_NOTE = ("Você tem ferramentas de verificação: 'calcular' (contas exatas, semântica de C e de registradores) "
+              "e 'simular_x86' (executa assembly com valores concretos). Use-as para conferir números e código "
+              "ANTES de concluir, inclusive casos de borda; baseie a resposta no resultado delas e diga o que "
+              "conferiu.")
+_TOOL_HINT = re.compile(r"\b(0x[0-9a-f]+|mov|lea|imul|mul|cdq|shr|sar|eax|edi|rax|rdi)\b|\d\s*[-+*/%^]\s*\d|"
+                        r"\b(calcule|quanto (é|vale|dá)|resultado|resto|divis)", re.IGNORECASE)
+
+
+def wants_tools(text: str, profile) -> bool:
+    """Ferramentas só quando ajudam: cada esquema custa tokens de prompt, caros num PC só com CPU."""
+    return getattr(profile, "task_type", "") in ("code", "reasoning") or bool(_TOOL_HINT.search(text or ""))
 
 
 def loading_text(name: str, st: dict) -> str:

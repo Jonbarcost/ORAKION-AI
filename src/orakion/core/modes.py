@@ -20,7 +20,8 @@ BASE_SYSTEM_PROMPT = (
     "verificar. Nunca invente valores que não pode saber (hashes, números de série, versões exatas, "
     "resultados não calculados). Se a pergunta partir de uma premissa falsa, diga que é falsa antes de "
     "responder. Ao usar documentos, cite as fontes [D#] e não cite o que não usou. Você não tem acesso à "
-    "internet e, nesta versão, não executa ações: nunca afirme ter pesquisado, executado algo ou aberto arquivos."
+    "internet e, nesta versão, não executa ações no computador: nunca afirme ter pesquisado, alterado algo ou "
+    "aberto arquivos."
 )
 
 

@@ -21,6 +21,14 @@
 - Exportação da conversa com modelo, modo, tok/s, tokens, tempo total e tempo até a primeira palavra (ORA-9).
 - O motor não abre janela de console no Windows.
 
+### Adicionado (ferramentas de verificação — ADR-0016, ORA-8)
+- Ciclo agente no orquestrador: o modelo chama ferramentas, o ORAKION executa fora do modelo e devolve o resultado
+  (até 4 rodadas). Métricas registram as chamadas.
+- `calcular`: contas exatas com semântica de C e de registradores, sem `eval`.
+- `simular_x86`: simulador de x86-64 (sintaxe Intel) para conferir assembly com valores concretos.
+- Prompt de sistema com identidade do ORAK, método de simular antes de concluir e regras de honestidade (ORA-7).
+- Enter envia a mensagem; Shift+Enter quebra a linha.
+
 ## [0.3.0.dev0] — 2026-12-07 (experimental, não homologado) — Missão M-0003
 ### Adicionado
 - Governança (ADR-0011): autorização experimental do proprietário, um estado distinto de homologação.

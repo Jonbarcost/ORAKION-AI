@@ -26,16 +26,19 @@ class FamilyProfile:
     sampling_thinking: Sampling
     sampling_direct: Sampling
     notes: list[str] = field(default_factory=list)
+    supports_tools: bool = False  # template com chamada de ferramentas (llama-server --jinja)
 
 
 PROFILES: dict[str, FamilyProfile] = {
     "qwen3": FamilyProfile("qwen3", True, "enable_thinking", Sampling(0.6, 0.95, 20, 0.0), Sampling(0.7, 0.8, 20, 0.0),
-                           ["Cartão Qwen3: thinking T=0.6/top_p=0.95/top_k=20; direto T=0.7/top_p=0.8/top_k=20"]),
+                           ["Cartão Qwen3: thinking T=0.6/top_p=0.95/top_k=20; direto T=0.7/top_p=0.8/top_k=20"], True),
     "qwen3.5": FamilyProfile("qwen3.5", True, "enable_thinking", Sampling(0.6, 0.95, 20, 0.0),
-                             Sampling(0.7, 0.8, 20, 0.0), ["Assumido igual ao Qwen3 até verificação no cartão"]),
+                             Sampling(0.7, 0.8, 20, 0.0), ["Assumido igual ao Qwen3 até verificação no cartão"], True),
     "gpt-oss": FamilyProfile("gpt-oss", True, "reasoning_effort", Sampling(1.0, 1.0), Sampling(1.0, 1.0),
-                             ["Cartão gpt-oss: T=1.0, top_p=1.0; raciocínio sempre ativo, esforço low/medium/high"]),
-    "qwen2.5": FamilyProfile("qwen2.5", False, "none", Sampling(0.7, 0.8, 20), Sampling(0.7, 0.8, 20)),
+                             ["Cartão gpt-oss: T=1.0, top_p=1.0; raciocínio sempre ativo, esforço low/medium/high"],
+                             supports_tools=True),
+    "qwen2.5": FamilyProfile("qwen2.5", False, "none", Sampling(0.7, 0.8, 20), Sampling(0.7, 0.8, 20),
+                             supports_tools=True),
     "default": FamilyProfile("default", False, "none", Sampling(0.6, 0.95), Sampling(0.6, 0.95)),
 }
 
