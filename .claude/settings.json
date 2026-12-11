@@ -1,0 +1,29 @@
+{
+  "permissions": {
+    "allow": [
+      "mcp__Linear__list_issues",
+      "mcp__Linear__list_projects",
+      "mcp__Linear__list_teams",
+      "mcp__Linear__list_issue_labels",
+      "mcp__Linear__list_issue_statuses",
+      "mcp__Linear__list_comments",
+      "mcp__Linear__get_issue",
+      "mcp__Linear__get_project",
+      "mcp__Linear__save_issue",
+      "mcp__Linear__save_comment",
+      "mcp__Linear__save_project",
+      "mcp__Context7__resolve-library-id",
+      "mcp__Context7__query-docs",
+      "Bash(python -m pytest:*)",
+      "Bash(pytest:*)",
+      "Bash(ruff check:*)",
+      "Bash(git status:*)",
+      "Bash(git diff:*)",
+      "Bash(git log:*)",
+      "Bash(git add:*)",
+      "Bash(git commit:*)",
+      "Bash(git fetch:*)",
+      "Bash(git push -u origin claude/new-session-lw4ev9)"
+    ]
+  }
+}
