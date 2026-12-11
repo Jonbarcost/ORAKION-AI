@@ -23,7 +23,8 @@ class HelpTopic:
 
 T = HelpTopic
 TOPICS: dict[str, HelpTopic] = {t.id: t for t in [
-    T("conversa", "Conversar", "Escreva no campo de mensagem e pressione Ctrl+Enter ou Enviar. A resposta chega em "
+    T("conversa", "Conversar", "Escreva no campo de mensagem e pressione Enter ou Enviar (Shift+Enter quebra a linha). "
+      "A resposta chega em "
       "tempo real e fica salva no histórico local. Esc cancela só a resposta em curso.", target="input", page="chat"),
     T("modos", "Modos cognitivos", "Instantâneo: respostas curtas com o menor modelo viável. Equilibrado: padrão. "
       "Profundo: análise em etapas e mais tempo. Especialista, Operacional e Auditoria estão Planejados (dependem "

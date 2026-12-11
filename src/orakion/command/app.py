@@ -11,7 +11,7 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-from PySide6.QtCore import QObject, QPointF, Qt, QThread, QTimer, QUrl, Signal
+from PySide6.QtCore import QEvent, QObject, QPointF, Qt, QThread, QTimer, QUrl, Signal
 from PySide6.QtGui import QAction, QColor, QKeySequence, QPainter, QPen, QTextCursor, QTextDocument
 from PySide6.QtWidgets import (
     QApplication,
@@ -268,10 +268,12 @@ class ChatPage(QWidget):
         top.addWidget(self.export_btn)
 
         self.input = QPlainTextEdit()
-        self.input.setPlaceholderText("Pergunte qualquer coisa…  Ctrl+Enter envia · Esc cancela")
+        self.input.setPlaceholderText("Pergunte qualquer coisa…  Enter envia · Shift+Enter quebra a linha · "
+                                      "Esc cancela")
         self.input.setFixedHeight(76)
         self.input.setObjectName("input")
         self.input.setAccessibleName("Mensagem")
+        self.input.installEventFilter(self)  # Enter envia; Shift+Enter quebra a linha
         self.mode = QComboBox()
         self.mode.setMaximumWidth(170)
         for key, m in MODES.items():
@@ -441,7 +443,7 @@ class ChatPage(QWidget):
                 "<p><img src='brand:simbolo' width='150' height='150'></p>"
                 f"<p style='font-size:15px; color:{theme.IVORY}; letter-spacing:3px;'>{PRODUCT_NAME.upper()}</p>"
                 f"<p style='color:{MUTED};'>Inteligência local e offline. Nada sai deste computador.</p>"
-                f"<p style='color:{MUTED};'>Escreva abaixo e pressione Ctrl+Enter. "
+                f"<p style='color:{MUTED};'>Escreva abaixo e pressione Enter. "
                 f"Clique no ORAK para ajuda sobre esta tela.</p></div>")
             self.export_btn.setEnabled(False)
             return
@@ -582,6 +584,12 @@ class ChatPage(QWidget):
         self.worker.finished.connect(self.thread.quit)
         self.thread.finished.connect(self.on_finished)
         self.thread.start()
+
+    def eventFilter(self, obj, ev):  # noqa: N802 - API Qt
+        if obj is self.input and ev.type() == QEvent.Type.KeyPress and is_send_key(ev.key(), ev.modifiers()):
+            self.send()
+            return True
+        return super().eventFilter(obj, ev)
 
     def cancel(self):
         if self.token:
@@ -1481,6 +1489,13 @@ class MainWindow(QMainWindow):
             self.chat_page.thread.wait(5000)
         self.ctx.close()
         super().closeEvent(e)
+
+
+def is_send_key(key, modifiers) -> bool:
+    """Enter (ou Ctrl+Enter) envia; Shift+Enter insere uma nova linha."""
+    if key not in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+        return False
+    return not (modifiers & Qt.KeyboardModifier.ShiftModifier)
 
 
 def export_metrics_line(m: dict) -> str:

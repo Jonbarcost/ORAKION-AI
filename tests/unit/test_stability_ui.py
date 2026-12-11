@@ -81,3 +81,16 @@ def test_embedding_server_refuses_to_start_without_free_memory(tmp_path: Path, m
     svc = EmbeddingService(tmp_path / "llama-server", model, "e" * 64)
     with pytest.raises(MemoryError, match="memória insuficiente"):
         svc.embed(["texto"])
+
+
+def test_enter_sends_and_shift_enter_breaks_line():
+    from PySide6.QtCore import Qt
+
+    from orakion.command.app import is_send_key
+
+    none = Qt.KeyboardModifier.NoModifier
+    assert is_send_key(Qt.Key.Key_Return, none)
+    assert is_send_key(Qt.Key.Key_Enter, none)
+    assert is_send_key(Qt.Key.Key_Return, Qt.KeyboardModifier.ControlModifier)
+    assert not is_send_key(Qt.Key.Key_Return, Qt.KeyboardModifier.ShiftModifier)
+    assert not is_send_key(Qt.Key.Key_A, none)
