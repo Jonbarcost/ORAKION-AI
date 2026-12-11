@@ -10,7 +10,7 @@ from PyInstaller.utils.hooks import collect_data_files, collect_submodules
 ROOT = Path(SPECPATH).parent.parent  # noqa: F821 (SPECPATH é injetado pelo PyInstaller)
 ICON = str(ROOT / "packaging" / "windows" / "art" / "orakion.ico")
 
-datas = collect_data_files("orakion", includes=["**/*.sql", "**/*.png", "**/*.svg", "**/*.json"])
+datas = collect_data_files("orakion", includes=["**/*.sql", "**/*.png", "**/*.svg", "**/*.json", "**/*.jsonl"])
 hidden = (collect_submodules("orakion") + ["gguf", "pypdf", "docx", "openpyxl"]
           + collect_submodules("pygments.lexers") + collect_submodules("pygments.styles"))
 excludes = ["tkinter", "fastapi", "uvicorn", "starlette", "pytest", "PySide6.QtWebEngineCore",

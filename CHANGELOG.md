@@ -33,8 +33,13 @@
 - O ORAKION pode propor comandos (PowerShell/bash) e receber a saída real. Risco medido por regras fixas, política
   do proprietário (perfis Padrão, Técnico e Laboratório, listas de bloqueio), confirmação na tela e auditoria.
 
+### Adicionado (autoaperfeiçoamento com portão — ADR-0018)
+- `orakion battery`: bateria de raciocínio e honestidade (12 cenários reservados) pelo caminho real do produto,
+  com relatório e portão de promoção (nenhum cenário pode piorar).
+
 ### Mudado (ADR-0017, pedido do proprietário)
-- Tela inicial limpa: só a marca d'água do símbolo, centralizada. Barra de status só com o estado do motor e a versão.
+- Tela inicial limpa: só a marca d'água do símbolo, centralizada. Barra de status só com o estado do motor e
+  "ORAK" no canto (a versão fica na dica).
 - ORAK vivo em repouso: olhar para cima, cochilo, giro, giro de 360° da cabeça, brincadeira, subir pela tela,
   fisionomias alegre, triste, bravo e surpreso. Sem botão de ligar ou desligar.
 

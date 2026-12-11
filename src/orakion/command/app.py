@@ -1414,7 +1414,11 @@ class MainWindow(QMainWindow):
         self.st_net = QLabel()
         self.st_net.setObjectName("status_net")
         self.st_tps = QLabel()
-        self.st_ver = QLabel(f"v{__version__}")
+        self.st_ver = QLabel("ORAK")  # marca discreta no canto; a versão fica na dica (pedido do proprietário)
+        self.st_ver.setObjectName("status_brand")
+        self.st_ver.setToolTip(f"ORAKION AI v{__version__}")
+        self.st_ver.setStyleSheet(f"color: {theme.IVORY}; font-size: 12px; font-weight: 300; letter-spacing: 4px; "
+                                  "padding-right: 10px;")
         # barra limpa (pedido do proprietário): só o estado do motor e a versão; modelo, rede e tok/s ficam nas
         # dicas, na exportação e no diagnóstico
         self.st_core.setContentsMargins(6, 0, 14, 0)

@@ -101,11 +101,8 @@ class RamSampler(threading.Thread):
 def build_messages(s: dict) -> list[ChatMessage]:
     sys_prompt = BASE_SYSTEM_PROMPT + ("\n\n" + s["system"] if s.get("system") else "")
     if s.get("tools"):
-        sys_prompt = sys_prompt.replace("Você não tem acesso à internet nem a ferramentas nesta versão: "
-                                        "nunca afirme ter "
-                                        "pesquisado, executado ações ou acessado arquivos.",
-                                        "Você pode solicitar ferramentas listadas; nunca afirme resultados que não "
-                                        "recebeu.")
+        sys_prompt += ("\nNeste cenário você pode solicitar as ferramentas listadas; nunca afirme resultados que não "
+                       "recebeu.")
     msgs = [ChatMessage("system", sys_prompt)]
     if s.get("messages"):
         msgs += [ChatMessage(m["role"], m["content"]) for m in s["messages"]]

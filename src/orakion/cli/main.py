@@ -409,6 +409,30 @@ def cmd_sessions(args) -> int:
         ctx.close()
 
 
+def cmd_battery(args) -> int:
+    """Roda a bateria de raciocínio pelo caminho real (prompt, ferramentas, ações) e salva o relatório."""
+    from orakion.lab import battery
+
+    ctx = _ctx(args)
+    try:
+        path = Path(args.file) if args.file else battery.default_scenarios()
+        ids = tuple(x.strip() for x in (args.ids or "").split(",") if x.strip())
+        rep = battery.run(ctx, path, split="all" if args.file else "holdout", mode=args.mode, ids=ids)
+        label = args.label or f"bateria-{utc_label()}"
+        j, m = battery.save(rep, ctx.config.logs_dir / "lab", label)
+        print(battery.to_markdown(rep))
+        print(f"Relatório: {m}\nDados: {j}")
+        return 0
+    finally:
+        ctx.close()
+
+
+def utc_label() -> str:
+    from datetime import UTC, datetime
+
+    return datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+
+
 def cmd_bench(args) -> int:
     from orakion.app import hardware_budget
     from orakion.hardware.detect import detect
@@ -755,6 +779,13 @@ def build_parser() -> argparse.ArgumentParser:
     b.add_argument("--runs", type=int, default=2)
     b.add_argument("--model", help="ID do modelo (padrão: selecionado)")
     b.set_defaults(fn=cmd_bench)
+
+    bt = sub.add_parser("battery", help="Bateria de raciocínio e honestidade pelo caminho real do produto")
+    bt.add_argument("--mode", default="equilibrado")
+    bt.add_argument("--ids", help="cenários separados por vírgula (ex.: rac-003,rac-004)")
+    bt.add_argument("--file", help="outro arquivo de cenários .jsonl")
+    bt.add_argument("--label", help="nome do relatório")
+    bt.set_defaults(fn=cmd_battery)
 
     d = sub.add_parser("doctor", help="Diagnóstico de saúde")
     d.add_argument("--deep", action="store_true", help="Recalcula SHA-256 do modelo")
