@@ -47,3 +47,14 @@ def test_signature_moves():
     assert params(d.force("subir", 0), 2.5).rise > 0.9
     assert params(d.force("cochilo", 0), 4.5).expression == "sleep"
     assert params(d.force("olhar_cima", 0), 1.7).look[1] < -7
+
+
+def test_splash_director_chains_scenes_without_rising():
+    d = IdleDirector(seed=3, gap=(0.6, 1.6), first=0.8, exclude=frozenset({"subir"}))
+    names, t = set(), 0.0
+    while t < 300:
+        sc = d.update(t, idle=True)
+        if sc:
+            names.add(sc.name)
+        t += 0.1
+    assert "subir" not in names and len(names) >= 8

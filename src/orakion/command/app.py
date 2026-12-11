@@ -1638,6 +1638,39 @@ def engine_status(health: dict, pool, n_ready: int) -> tuple[str, str, str]:
     return "● Pronto", "#6FCF97", "Motor de inferência local (llama.cpp) pronto"
 
 
+def prepare_with_splash(app, ctx) -> dict:
+    """Mostra "Preparando tudo para você" e carrega o modelo de conversa; volta quando está pronto (ou falhou)."""
+    from PySide6.QtCore import QEventLoop
+
+    from orakion.command.splash import SplashScreen
+
+    def frac():
+        st = ctx.pool.loading() if ctx.pool else None
+        return st.get("fraction") if st else None
+
+    splash = SplashScreen(progress=frac)
+    splash.showFullScreen()
+    app.processEvents()
+    result: dict = {}
+    loop = QEventLoop()
+
+    def work(_progress):
+        return ctx.chat.warm_up()
+
+    def done(r):
+        result.update(r or {})
+        loop.quit()
+
+    def failed(msg):
+        result.update(status="failed", error=msg)
+        loop.quit()
+
+    run_job(splash, work, done, on_failed=failed)
+    loop.exec()
+    splash.stop()
+    return result
+
+
 def main(home: str | None = None, argv: list[str] | None = None) -> int:
     from orakion.app import create_app_context
 
@@ -1671,6 +1704,10 @@ def main(home: str | None = None, argv: list[str] | None = None) -> int:
 
     logs_dir = ctx.config.logs_dir
     prev = crashlog.install(logs_dir)
+    if not shot and "--no-splash" not in argv:
+        warm = prepare_with_splash(app, ctx)  # ORAK digitando até o motor ficar pronto
+        if warm.get("status") == "failed":
+            ctx.audit.record(actor="system", action="system.warm_up_failed", detail=warm)
     win = MainWindow(ctx)
     win.show()
     if prev and not shot:

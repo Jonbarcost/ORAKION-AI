@@ -197,8 +197,8 @@ class OrakWidget(QWidget):
             app.installEventFilter(self)
 
     # ------------------------------------------------------------------ configuração
-    def set_height(self, h: int) -> None:
-        self._height = max(56, min(int(h), 112))
+    def set_height(self, h: int, max_h: int = 112) -> None:
+        self._height = max(56, min(int(h), max_h))  # a tela de preparação usa um ORAK grande
         self._apply_size()
 
     def set_collapsed(self, on: bool) -> None:

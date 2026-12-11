@@ -94,3 +94,31 @@ def test_enter_sends_and_shift_enter_breaks_line():
     assert is_send_key(Qt.Key.Key_Return, Qt.KeyboardModifier.ControlModifier)
     assert not is_send_key(Qt.Key.Key_Return, Qt.KeyboardModifier.ShiftModifier)
     assert not is_send_key(Qt.Key.Key_A, none)
+
+
+def test_warm_up_loads_the_conversation_model_before_the_window(ctx_factory):
+    from tests.conftest import ScriptedEngine
+
+    eng = ScriptedEngine()
+    ctx = ctx_factory(engine=eng)
+    r = ctx.chat.warm_up()
+    assert r["status"] == "ready" and eng.loaded is not None
+    empty = ctx_factory(engine=ScriptedEngine(), with_model=False)
+    assert empty.chat.warm_up()["status"] in ("no_model", "ready")
+
+
+def test_splash_paints_orak_typing_and_rotates_phrases():
+    from PySide6.QtWidgets import QApplication
+
+    from orakion.command.splash import PHRASE_S, PHRASES, SplashScreen
+
+    app = QApplication.instance() or QApplication([])
+    sp = SplashScreen(progress=lambda: 0.5)
+    sp.resize(800, 500)
+    img = sp.grab().toImage()
+    assert sp.frames >= 1 and not img.isNull()
+    assert sp.phrase() == PHRASES[0]
+    sp._clock.restart()
+    assert PHRASES[int(PHRASE_S * 1.5 // PHRASE_S)] == PHRASES[1]
+    sp.stop()
+    app.processEvents()

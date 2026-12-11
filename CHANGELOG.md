@@ -42,6 +42,8 @@
   "ORAK" no canto (a versão fica na dica).
 - ORAK vivo em repouso: olhar para cima, cochilo, giro, giro de 360° da cabeça, brincadeira, subir pela tela,
   fisionomias alegre, triste, bravo e surpreso. Sem botão de ligar ou desligar.
+- Tela de preparação ao abrir: só o ORAK em movimento e "Preparando tudo para você"; a janela principal abre com o
+  modelo já carregado na memória, e a primeira resposta não espera a carga.
 
 ## [0.3.0.dev0] — 2026-12-07 (experimental, não homologado) — Missão M-0003
 ### Adicionado

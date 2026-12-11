@@ -430,6 +430,35 @@ class ChatService:
             with self._active_lock:
                 self._active.pop(tid, None)
 
+    def warm_up(self, mode: str = "equilibrado", cancel: CancelToken | None = None) -> dict:
+        """Carrega, antes da primeira pergunta, o modelo que o roteador usaria numa conversa comum.
+
+        Usado pela tela "Preparando tudo para você": a janela só abre com o motor pronto. Não levanta exceção:
+        devolve {status: ready | no_model | failed, model, error}.
+        """
+        try:
+            m = get_mode(mode)
+            decision = route(self.catalog, self.ctx_size, profile=classify("olá", m.key), budget=self.budget_provider(),
+                             mode=m.key, manual=self.manual_routing,
+                             resident={r["sha256"] for r in self.pool.resident()})
+        except OrakionError as e:
+            return {"status": "no_model", "model": None, "error": e.message}
+        model = decision.model
+        if not model.file_path:
+            return {"status": "no_model", "model": model.name, "error": "modelo sem arquivo local"}
+        cancel = cancel or CancelToken()
+        unlink = cancel.on_cancel(lambda: self.pool.abort_load(model.sha256))
+        try:
+            with self.pool.acquire(model.sha256, model.file_path, decision.plan, decision.mmproj):
+                pass
+            self.audit.record(actor="core", action="model.warmed_up", resource=model.id,
+                              detail={"sha256": model.sha256, "device": decision.plan.device})
+            return {"status": "ready", "model": model.name, "error": None}
+        except Exception as e:  # noqa: BLE001 - a interface abre mesmo assim e mostra o motivo
+            return {"status": "failed", "model": model.name, "error": getattr(e, "message", str(e))}
+        finally:
+            unlink()
+
     def _run_action(self, arguments, cancel: CancelToken, tid: str, corr: str):
         """Comando proposto pelo modelo: política → (confirmação na interface) → execução → resultado ao modelo."""
         import json

@@ -62,23 +62,26 @@ class Scene:
 
 
 class IdleDirector:
-    def __init__(self, seed: int | None = None):
+    def __init__(self, seed: int | None = None, *, gap: tuple[float, float] = GAP_S, first: float = FIRST_GAP_S,
+                 exclude: frozenset[str] = frozenset()):
         self.rng = random.Random(seed)  # noqa: S311 - só sorteio de animação
         self.scene: Scene | None = None
-        self.next_at = FIRST_GAP_S
+        self.gap = gap
+        self.next_at = first
+        self.names = [n for n in SCENES if n not in exclude]
         self._last = ""
 
     def update(self, t: float, idle: bool) -> Scene | None:
         """Chamado a cada quadro. Fora do repouso, cancela a cena e adia a próxima."""
         if not idle:
             self.scene = None
-            self.next_at = max(self.next_at, t + GAP_S[0])
+            self.next_at = max(self.next_at, t + self.gap[0])
             return None
         if self.scene and self.scene.done(t):
             self.scene = None
-            self.next_at = t + self.rng.uniform(*GAP_S)
+            self.next_at = t + self.rng.uniform(*self.gap)
         if self.scene is None and t >= self.next_at:
-            names = [n for n in SCENES if n != self._last]
+            names = [n for n in self.names if n != self._last]
             name = self.rng.choices(names, weights=[SCENES[n][1] for n in names])[0]
             self._last = name
             self.scene = Scene(name, t, SCENES[name][0])

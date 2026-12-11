@@ -28,3 +28,9 @@
   necessária no futuro, volta como opção geral de acessibilidade, não como botão do ORAK.
 - Testado: diretor de cenas (só em repouso, variedade, retorno ao repouso), subida pela janela com volta ao canto.
   Falta conferir o efeito visual e o custo de CPU no PC físico.
+
+## Adendo (2026-12-11): tela de preparação
+Ao abrir, aparece só o ORAK, grande, fazendo cenas em sequência (sem "subir"), com frases no estilo da preparação
+do Windows ("Preparando tudo para você", "Isso pode levar alguns minutos"…), a porcentagem da carga e o indicador
+girando. Enquanto isso o modelo de conversa é carregado (`ChatService.warm_up`); a janela principal só abre quando
+o ORAKION está pronto. Se a carga falhar, a janela abre e a barra mostra "Falhou" com o motivo.
