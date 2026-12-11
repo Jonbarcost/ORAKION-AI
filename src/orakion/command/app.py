@@ -11,7 +11,7 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-from PySide6.QtCore import QEvent, QObject, QPointF, Qt, QThread, QTimer, QUrl, Signal
+from PySide6.QtCore import QEvent, QObject, QPoint, QPointF, Qt, QThread, QTimer, QUrl, Signal
 from PySide6.QtGui import QAction, QColor, QKeySequence, QPainter, QPen, QTextCursor, QTextDocument
 from PySide6.QtWidgets import (
     QApplication,
@@ -268,8 +268,8 @@ class ChatPage(QWidget):
         top.addWidget(self.export_btn)
 
         self.input = QPlainTextEdit()
-        self.input.setPlaceholderText("Pergunte qualquer coisa…  Enter envia · Shift+Enter quebra a linha · "
-                                      "Esc cancela")
+        self.input.setPlaceholderText("Pergunte qualquer coisa…")
+        self.input.setToolTip("Enter envia · Shift+Enter quebra a linha · Esc cancela")
         self.input.setFixedHeight(76)
         self.input.setObjectName("input")
         self.input.setAccessibleName("Mensagem")
@@ -373,6 +373,11 @@ class ChatPage(QWidget):
         p.fillRect(self.rect(), QColor(NAVY))
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         topology_paint(p, self.width(), self.height())
+        if not self.messages:  # marca d'água centralizada na área da conversa
+            g = self.view.geometry()
+            side = max(120, min(240, int(min(g.width(), g.height()) * 0.45)))
+            pm = brand.pixmap(brand.SYMBOL, side, dpr=self.devicePixelRatioF(), opacity=0.07)
+            p.drawPixmap(g.center().x() - side // 2, g.center().y() - side // 2, pm)
 
     # ------------------------------------------------------------------ modelos
     def refresh_models(self):
@@ -434,17 +439,9 @@ class ChatPage(QWidget):
 
     def render(self):
         if not self.messages:
-            # Tela inicial: marca d'água com o símbolo oficial (logo fornecido pelo proprietário), em baixa opacidade
-            dpr = self.view.devicePixelRatioF()
-            self.view.document().addResource(QTextDocument.ResourceType.ImageResource, QUrl("brand:simbolo"),
-                                             brand.pixmap(brand.SYMBOL, 150, dpr=dpr, opacity=0.09))
-            self.view.setHtml(
-                "<br>" * 5 + "<div style='text-align:center;'>"
-                "<p><img src='brand:simbolo' width='150' height='150'></p>"
-                f"<p style='font-size:15px; color:{theme.IVORY}; letter-spacing:3px;'>{PRODUCT_NAME.upper()}</p>"
-                f"<p style='color:{MUTED};'>Inteligência local e offline. Nada sai deste computador.</p>"
-                f"<p style='color:{MUTED};'>Escreva abaixo e pressione Enter. "
-                f"Clique no ORAK para ajuda sobre esta tela.</p></div>")
+            # Tela inicial limpa: só a marca d'água (símbolo oficial em baixa opacidade), desenhada no fundo da página
+            self.view.setHtml("")
+            self.update()
             self.export_btn.setEnabled(False)
             return
         sb = self.view.verticalScrollBar()
@@ -452,6 +449,7 @@ class ChatPage(QWidget):
         keep = sb.value()
         self._codes = []
         self.view.setHtml(conversation_html(self.messages, self._codes))
+        self.update()  # a marca d'água sai assim que a conversa começa
         sb.setValue(sb.maximum() if at_end else keep)
         self.export_btn.setEnabled(True)
 
@@ -624,9 +622,9 @@ class ChatPage(QWidget):
             self.win.memory_page.refresh()
         elif t == "route":
             gov = ev.get("governance")
-            self.meta.setText(f"{ev['model']}" + (f" · {gov}" if gov and gov != "homologado" else "")
-                              + (" · raciocínio" if ev.get("thinking") else ""))
-            self.meta.setToolTip(ev["reason"])
+            self.meta.setText("Raciocinando…" if ev.get("thinking") else "")
+            self.meta.setToolTip(f"{ev['model']}" + (f" · {gov}" if gov and gov != "homologado" else "")
+                                 + f" — {ev['reason']}")
         elif t == "reasoning":
             b = ev.get("budget")
             self.meta.setText("Raciocinando…" + (f" {ev.get('tokens')}/{b} tokens" if b else ""))
@@ -643,9 +641,9 @@ class ChatPage(QWidget):
             last["answer_mode"] = mt.get("answer_mode") or last.get("answer_mode")
             last["metrics"] = mt or None
             if mt:
-                self.meta.setText(f"{mt.get('model_name', '')} · {mt.get('completion_tokens')} tokens · "
-                                  f"{mt.get('tokens_per_s')} tok/s")
-                self.meta.setToolTip(f"Primeira resposta em {mt.get('ttft_ms')} ms; total {mt.get('total_ms')} ms; "
+                self.meta.setText(f"{mt.get('tokens_per_s')} tok/s")
+                self.meta.setToolTip(f"{mt.get('model_name', '')} · {mt.get('completion_tokens')} tokens · primeira "
+                                     f"resposta em {mt.get('ttft_ms')} ms; total {mt.get('total_ms')} ms; "
                                      f"rota: {mt.get('route', '')}")
                 self.win.update_status(tps=mt.get("tokens_per_s"))
             else:
@@ -1243,8 +1241,10 @@ class SettingsPage(QWidget):
         self.size.setAccessibleName("Tamanho do ORAK em pixels")
         self.size_lbl = QLabel(f"Tamanho: {st.orak_height} px")
         bl = QVBoxLayout(box)
-        for w in (self.enabled, self.collapsed, self.reduced, self.muted, self.size_lbl, self.size):
+        for w in (self.collapsed, self.muted, self.size_lbl, self.size):  # o ORAK fica sempre presente e ativo
             bl.addWidget(w)
+        self.enabled.hide()
+        self.reduced.hide()
         note = QLabel("O ORAK acompanha o cursor somente dentro desta janela, usando eventos da própria interface. "
                       "Nenhuma posição do cursor é gravada ou transmitida.")
         note.setObjectName("muted")
@@ -1284,6 +1284,8 @@ class MainWindow(QMainWindow):
         self.resize(1280, 800)
         self._ui_path = ctx.config.home / "ui.json"
         self.ui = UiSettings.load(self._ui_path)
+        # decisão do proprietário (2026-12-11): o ORAK não tem botão de ligar/desligar e se move sozinho
+        self.ui.update(orak_enabled=True, orak_reduced_motion=False)
         self.orak_machine = OrakStateMachine()
 
         side = QWidget()
@@ -1342,9 +1344,10 @@ class MainWindow(QMainWindow):
         self.st_net.setObjectName("status_net")
         self.st_tps = QLabel()
         self.st_ver = QLabel(f"v{__version__}")
-        for w in (self.st_core, self.st_model, self.st_net, self.st_tps):
-            w.setContentsMargins(6, 0, 14, 0)  # espaço entre os indicadores
-            self.statusBar().addWidget(w)
+        # barra limpa (pedido do proprietário): só o estado do motor e a versão; modelo, rede e tok/s ficam nas
+        # dicas, na exportação e no diagnóstico
+        self.st_core.setContentsMargins(6, 0, 14, 0)
+        self.statusBar().addWidget(self.st_core)
         self.statusBar().addPermanentWidget(self.st_ver)
         new_sc = QAction(self)
         new_sc.setShortcut(QKeySequence("Ctrl+N"))
@@ -1355,6 +1358,8 @@ class MainWindow(QMainWindow):
         self.orak.suggestions_muted = self.ui.orak_suggestions_muted
         self.orak.help_requested.connect(self.open_help)
         self.orak.settings_changed.connect(lambda d: self.apply_ui(**d))
+        self.orak.rise_changed.connect(self._orak_rise)
+        self._rise_base = None
         self.help_panel = OrakHelpPanel(central)
         self.help_panel.reduced_motion = self.ui.orak_reduced_motion
         self.help_panel.show_target.connect(self.highlight)
@@ -1387,6 +1392,22 @@ class MainWindow(QMainWindow):
         else:
             self.orak.hide()
             slot.hold(None)
+
+    def _orak_rise(self, k: float) -> None:
+        """Cena "subir": o ORAK sai do seu canto, sobe flutuando pela janela e volta."""
+        central = self.centralWidget()
+        if k <= 0.001:
+            if self._rise_base is not None:
+                self._rise_base = None
+                self._place_orak()
+            return
+        if self._rise_base is None:
+            self._rise_base = self.orak.mapTo(central, QPoint(0, 0))
+            self.orak.setParent(central)
+            self.orak.show()
+            self.orak.raise_()
+        top = max(0, self._rise_base.y() - min(420, self._rise_base.y() - 24))
+        self.orak.move(self._rise_base.x(), round(self._rise_base.y() - k * (self._rise_base.y() - top)))
 
     def apply_ui(self, **kw) -> None:
         self.ui.update(**kw)

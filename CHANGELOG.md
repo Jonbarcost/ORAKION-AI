@@ -29,6 +29,11 @@
 - Prompt de sistema com identidade do ORAK, método de simular antes de concluir e regras de honestidade (ORA-7).
 - Enter envia a mensagem; Shift+Enter quebra a linha.
 
+### Mudado (ADR-0017, pedido do proprietário)
+- Tela inicial limpa: só a marca d'água do símbolo, centralizada. Barra de status só com o estado do motor e a versão.
+- ORAK vivo em repouso: olhar para cima, cochilo, giro, giro de 360° da cabeça, brincadeira, subir pela tela,
+  fisionomias alegre, triste, bravo e surpreso. Sem botão de ligar ou desligar.
+
 ## [0.3.0.dev0] — 2026-12-07 (experimental, não homologado) — Missão M-0003
 ### Adicionado
 - Governança (ADR-0011): autorização experimental do proprietário, um estado distinto de homologação.

@@ -20,6 +20,8 @@ from PySide6.QtWidgets import QApplication, QMenu, QWidget
 
 from orakion.command.orak import pose
 from orakion.command.orak.gaze import smooth, target_offset
+from orakion.command.orak.idle import Frame, IdleDirector
+from orakion.command.orak.idle import params as idle_params
 from orakion.command.orak.state import LABELS, OrakState, OrakStateMachine, Snapshot
 
 ART_W, ART_H = 279, 409
@@ -98,6 +100,27 @@ def _eye_path(kind: str, cx: float, cy: float, side: int) -> tuple[QPainterPath,
         path.lineTo(x_in, cy - 6)
         path.quadTo(cx + inner * 2, cy + 7, x_out, cy - 1)
         return path, True
+    if kind == "sleep":  # olhos fechados: traço fino e baixo
+        path.moveTo(cx - 13, cy + 3)
+        path.quadTo(cx, cy + 8, cx + 13, cy + 3)
+        return path, False
+    if kind == "sad":  # canto interno bem erguido e olho caído
+        inner = -side
+        x_in, x_out = cx + inner * 13, cx - inner * 13
+        path.moveTo(x_out, cy + 3)
+        path.lineTo(x_in, cy - 7)
+        path.quadTo(cx + inner * 3, cy + 9, x_out, cy + 3)
+        return path, True
+    if kind == "angry":  # pálpebra superior descendo forte para o centro
+        inner = -side
+        x_in, x_out = cx + inner * 15, cx - inner * 15
+        path.moveTo(x_out, cy - 8)
+        path.lineTo(x_in, cy + 4)
+        path.quadTo(cx, cy + 9, x_out, cy - 8)
+        return path, True
+    if kind == "surprised":  # olhos redondos e abertos
+        path.addEllipse(QPointF(cx, cy), 10.5, 12.5)
+        return path, True
     raise ValueError(kind)
 
 
@@ -111,7 +134,7 @@ def _expression_layer(kind: str) -> QPixmap:
         if filled:
             _glow_fill(p, path)
         else:
-            _glow_stroke(p, path, 4.2 if kind == "helpful" else 3.2)
+            _glow_stroke(p, path, 4.2 if kind == "helpful" else 2.6 if kind == "sleep" else 3.2)
     p.end()
     return pm
 
@@ -126,6 +149,7 @@ EXPRESSION = {
 class OrakWidget(QWidget):
     help_requested = Signal()
     settings_changed = Signal(dict)
+    rise_changed = Signal(float)  # cena "subir": fração 0..1 da subida pela janela
 
     def __init__(self, machine: OrakStateMachine | None = None, *, height: int = 88, reduced_motion: bool = False,
                  collapsed: bool = False, parent: QWidget | None = None):
@@ -138,7 +162,7 @@ class OrakWidget(QWidget):
                          ("corpo_esq", "corpo_dir", "aba_esq", "aba_dir", "gola", "cabeca")}
         self.pose = pose.PoseAnimator()
         self._layers = {"calm": _asset("orak_olhos.png")}
-        for k in ("helpful", "processing", "observing", "warning"):
+        for k in ("helpful", "processing", "observing", "warning", "sleep", "sad", "angry", "surprised"):
             self._layers[k] = _expression_layer(k)
         self._cache: dict[tuple, QPixmap] = {}
         self.reduced_motion = reduced_motion
@@ -159,6 +183,9 @@ class OrakWidget(QWidget):
         self._hosts: set[int] = set()
         self._kbd_focus = False
         self.frames = 0  # contador para medição de custo (não persistido)
+        self.idle = IdleDirector()
+        self._frame = Frame()
+        self._rise = 0.0
         self.setObjectName("orak")
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -305,7 +332,7 @@ class OrakWidget(QWidget):
         moving = moving or self.pose.animating
         if self.reduced_motion:
             return FPS_ACTIVE if moving else 0  # sem flutuação/piscada: só acomoda o olhar e para
-        if moving:
+        if moving or self.idle.scene is not None:
             return FPS_ACTIVE
         if self._snap.state in (OrakState.PROCESSING, OrakState.OBSERVING):
             if self.long_task:
@@ -326,12 +353,33 @@ class OrakWidget(QWidget):
         now_ms = self._clock.elapsed()
         dt = (now_ms - self._last_ms) / 1000.0
         self._last_ms = now_ms
+        self._idle_step()
         self._look = smooth(self._look, self._target, dt)
         self.pose.step(dt, instant=self.reduced_motion)
         self.machine.tick()  # expira SUCCESS/WARNING
         self.frames += 1
         self.update()
         self._kick()
+
+    def idle_now(self) -> bool:
+        """Cenas só em repouso real: sem tarefa, sem gesto, sem ajuda aberta, janela visível."""
+        return (self._snap.state == OrakState.IDLE and not self.pose.animating and self.pose.progress == 0
+                and not self.reduced_motion and self.isVisible())
+
+    def _idle_step(self) -> None:
+        had = self.idle.scene is not None
+        scene = self.idle.update(self._now(), self.idle_now())
+        fr = idle_params(scene, self._now())
+        if self.collapsed:  # só a cabeça: sem subir nem girar o corpo
+            fr.rise, fr.scale_x, fr.rot, fr.dy = 0.0, 1.0, 0.0, 0.0
+        self._frame = fr
+        if fr.look is not None:
+            self._target = fr.look
+        elif had and scene is None:
+            self._target = (0.0, 0.0)
+        if fr.rise != self._rise:
+            self._rise = fr.rise
+            self.rise_changed.emit(fr.rise)
 
     def showEvent(self, e):  # noqa: N802
         super().showEvent(e)
@@ -379,6 +427,14 @@ class OrakWidget(QWidget):
         if self.collapsed:
             p.setClipRect(QRectF(0, 0, self.width(), self.height()))
         p.translate(ox, oy + float_y)
+        fr = self._frame if self._snap.state == OrakState.IDLE else Frame()
+        if fr.dx or fr.dy or fr.rot or fr.scale_x != 1.0:
+            pivot = QPointF(ART_W / 2 * s, ART_H / 2 * s)
+            p.translate(pivot + QPointF(fr.dx * s, fr.dy * s))
+            p.rotate(fr.rot)
+            sx = fr.scale_x if abs(fr.scale_x) > 0.04 else math.copysign(0.04, fr.scale_x or 1.0)
+            p.scale(sx, 1.0)
+            p.translate(-pivot)
         if motion and not self.collapsed:  # inclinação mínima da cabeça na direção do olhar (≤ 1°)
             pivot = QPointF(ART_W / 2 * s, 250 * s)
             p.translate(pivot)
@@ -386,13 +442,22 @@ class OrakWidget(QWidget):
             p.translate(-pivot)
         if self._snap.state == OrakState.DISABLED:
             p.setOpacity(0.45)
+        head_rot = fr.head_rot if not self.collapsed else 0.0
         if self.pose.progress > 0 and not self.collapsed:
             self._paint_pose(p, s, t, motion)
+        elif head_rot:
+            self._paint_pose_layers(p, s, t, False, head_rot=head_rot)
         else:
             p.drawPixmap(0, 0, self._scaled("base", self._base, s))
         self._paint_effects(p, s, t, motion)
+        if fr.zzz > 0.02:
+            self._paint_zzz(p, s, t, fr.zzz)
+        if head_rot:  # os olhos giram junto com a cabeça
+            p.translate(FACE * s)
+            p.rotate(head_rot)
+            p.translate(-FACE * s)
         # olhos: camada independente, deslocada em pixels da arte
-        kind = EXPRESSION[self._snap.state]
+        kind = fr.expression or EXPRESSION[self._snap.state]
         p.translate(self._look[0] * s, self._look[1] * s)
         if motion and kind in ("calm", "observing") and self._blinking(t):
             p.translate(0, EYE_Y * s)
@@ -446,7 +511,22 @@ class OrakWidget(QWidget):
         q.end()
         p.drawImage(QPointF(-m, 0), buf)
 
-    def _paint_pose_layers(self, p: QPainter, s: float, t: float, motion: bool) -> None:
+    def _paint_zzz(self, p: QPainter, s: float, t: float, alpha: float) -> None:
+        """Três 'z' subindo ao lado do anel durante o cochilo."""
+        from PySide6.QtGui import QFont
+
+        for i in range(3):
+            k = ((t * 0.45) + i / 3) % 1.0
+            c = QColor("#F5EDE4")
+            c.setAlpha(int(200 * alpha * (1 - k)))
+            f = QFont()
+            f.setPixelSize(max(6, int((16 + 10 * k) * s)))
+            f.setBold(True)
+            p.setFont(f)
+            p.setPen(c)
+            p.drawText(QPointF((228 + 22 * k + 6 * i) * s, (70 - 60 * k) * s), "z")
+
+    def _paint_pose_layers(self, p: QPainter, s: float, t: float, motion: bool, head_rot: float = 0.0) -> None:
         """Corpo sem a aba + aba sob transformação afim + gola + cabeça (a manga passa sob a gola e o anel)."""
         side = self.pose.side
         elev = self.pose.elev + (0.6 * math.sin(t * 5.0) if motion and self.pose.progress >= 1.0 else 0.0)
@@ -459,7 +539,14 @@ class OrakWidget(QWidget):
         p.drawPixmap(0, 0, self._scaled(f"aba_{side}", self._pose_px[f"aba_{side}"], s))
         p.restore()
         p.drawPixmap(0, 0, self._scaled("gola", self._pose_px["gola"], s))
+        if head_rot:
+            p.save()
+            p.translate(FACE * s)
+            p.rotate(head_rot)
+            p.translate(-FACE * s)
         p.drawPixmap(0, 0, self._scaled("cabeca", self._pose_px["cabeca"], s))
+        if head_rot:
+            p.restore()
 
 
     # ------------------------------------------------------------------ gesto de apontar
@@ -555,10 +642,6 @@ class OrakWidget(QWidget):
         a_help.triggered.connect(self.help_requested.emit)
         a_col = QAction("Expandir" if self.collapsed else "Recolher", m)
         a_col.triggered.connect(lambda: self.set_collapsed(not self.collapsed))
-        a_rm = QAction("Movimento reduzido", m, checkable=True, checked=self.reduced_motion)
-        a_rm.triggered.connect(self.set_reduced_motion)
-        a_hide = QAction("Ocultar ORAK", m)
-        a_hide.triggered.connect(lambda: self.settings_changed.emit({"orak_enabled": False}))
-        for a in (a_help, a_col, a_rm, a_hide):
+        for a in (a_help, a_col):  # sem ligar/desligar: o ORAK fica sempre presente (decisão do proprietário)
             m.addAction(a)
         m.exec(e.globalPos())
