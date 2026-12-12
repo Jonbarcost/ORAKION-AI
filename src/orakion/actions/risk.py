@@ -19,7 +19,8 @@ LEVELS = ("leitura", "alteracao", "profunda", "destrutiva")
 RANK = {lv: i for i, lv in enumerate(LEVELS)}
 
 DESTRUCTIVE = [
-    r"\bformat(-volume)?\b", r"\bclear-disk\b", r"\bremove-partition\b", r"\binitialize-disk\b", r"\bdiskpart\b",
+    r"\bformat-volume\b", r"(^|[\s;&|(])format(\.com)?\s+([a-z]:|/)",
+    r"\bclear-disk\b", r"\bremove-partition\b", r"\binitialize-disk\b", r"\bdiskpart\b",
     r"\breset-physicaldisk\b", r"\bremove-(virtualdisk|storagepool|physicaldisk)\b",
     r"\bdel\b.*\s/s\b", r"\b(rd|rmdir)\b.*\s/s\b", r"\bremove-item\b.*-recurse", r"\brm\s+-[a-z]*r[a-z]*f?",
     r"\bmkfs(\.\w+)?\b", r"\bdd\b.*\bof=", r"\bwipefs\b", r"\bshred\b", r"\bbcdedit\b.*/delete",
@@ -72,8 +73,31 @@ ADMIN_HINTS = [r"hklm", r"\bbcdedit\b", r"\bdiskpart\b", r"\bnetsh\b", r"-disk\b
                r"\bsystemctl\b", r"-netipaddress\b", r"netadapter", r"\bpnputil\b", r"firewall"]
 
 
+# (expressão).Propriedade, [0] e contas simples: só leitura de propriedade, sem chamar métodos (sem parênteses).
+_WRAPPED = re.compile(r"^\$?\((.+)\)((?:\.[a-z_]\w*|\[\d+\]|\s*[*/+\-]\s*[\d.]+(?:kb|mb|gb|tb)?)*)\s*$",
+                      re.IGNORECASE | re.DOTALL)
+
+
+def _unwrap(cmd: str) -> str:
+    """`(Get-Volume C).SizeRemaining/1GB` → `Get-Volume C`. Só desembrulha se os parênteses internos fecham."""
+    for _ in range(3):
+        m = _WRAPPED.match(cmd.strip())
+        if not m:
+            break
+        inner = m.group(1)
+        depth = 0
+        for ch in inner:
+            depth += (ch == "(") - (ch == ")")
+            if depth < 0:
+                break
+        if depth != 0:
+            break
+        cmd = inner
+    return cmd.strip()
+
+
 def classify(command: str) -> Assessment:
-    cmd = (command or "").strip()
+    cmd = _unwrap((command or "").strip())
     if not cmd:
         return Assessment("leitura", False, ["comando vazio"], [])
     parts = [p for p in _SPLIT.split(cmd) if p.strip()]

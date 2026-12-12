@@ -29,6 +29,12 @@
 - Prompt de sistema com identidade do ORAK, método de simular antes de concluir e regras de honestidade (ORA-7).
 - Enter envia a mensagem; Shift+Enter quebra a linha.
 
+### Corrigido (classificador de risco — teste físico de 2026-12-11)
+- `| Format-Table` e `| Format-List` eram classificados como destrutivos (a regra de `format` pegava o cmdlet de
+  saída); agora só `Format-Volume` e `format X:` são destrutivos.
+- `(Get-Volume C).SizeRemaining/1GB` (propriedade de objeto) era "alteração que exige administrador"; agora é
+  leitura. Chamada de método (`(Get-Item x).Delete()`) continua sem ser leitura.
+
 ### Adicionado (comandos como administrador — ADR-0014)
 - Comando que exige administrador abre o UAC do Windows só para ele (PowerShell elevado e oculto, saída lida de
   arquivo temporário apagado em seguida); UAC negado vira "recusado"; no Linux, `sudo -n`.

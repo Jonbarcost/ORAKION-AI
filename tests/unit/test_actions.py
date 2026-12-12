@@ -38,6 +38,17 @@ from tests.conftest import ScriptedEngine
     ("rm -rf /home/x", "destrutiva"),
     ("diskpart /s script.txt", "destrutiva"),
     ("dd if=/dev/zero of=/dev/sda", "destrutiva"),
+    ("format D: /fs:ntfs", "destrutiva"),
+    # regressão (teste físico 2026-12-11): saída formatada e propriedade de objeto são só leitura
+    ("Get-Volume -DriveLetter C | Format-List", "leitura"),
+    ("Get-PhysicalDisk | Format-Table -AutoSize", "leitura"),
+    ("(Get-Volume C).SizeRemaining/1GB", "leitura"),
+    ("(Get-PSDrive C).Free", "leitura"),
+    ("(Get-Volume C | Select-Object -ExpandProperty SizeRemaining)", "leitura"),
+    # método chamado em objeto pode alterar: continua sem ser leitura
+    ("(Get-Item x.txt).Delete()", "alteracao"),
+    ("(Get-Process notepad).Kill()", "alteracao"),
+    ("(Remove-Item x -Recurse -Force)", "destrutiva"),
 ])
 def test_risk_levels(cmd, level):
     assert classify(cmd).level == level
