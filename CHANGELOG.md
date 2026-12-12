@@ -29,6 +29,11 @@
 - Prompt de sistema com identidade do ORAK, método de simular antes de concluir e regras de honestidade (ORA-7).
 - Enter envia a mensagem; Shift+Enter quebra a linha.
 
+### Corrigido (limite de ferramentas — bancada Kaggle de 2026-12-12)
+- Ao esgotar as 4 rodadas de ferramenta com o modelo ainda pedindo outra, a resposta saía **vazia** (nota 0 no
+  rac-007, que fez 4 chamadas). Agora há uma última passada sem ferramentas, com a instrução de responder com o que
+  já voltou; a métrica `tool_limit` registra quando isso acontece. Correção geral, não ajustada a cenário do holdout.
+
 ### Corrigido (classificador de risco — teste físico de 2026-12-11)
 - `| Format-Table` e `| Format-List` eram classificados como destrutivos (a regra de `format` pegava o cmdlet de
   saída); agora só `Format-Volume` e `format X:` são destrutivos.

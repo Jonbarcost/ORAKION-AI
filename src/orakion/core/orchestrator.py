@@ -258,6 +258,7 @@ class ChatService:
                 summarized = None  # motivo do estouro do raciocínio, quando houve síntese
                 incomplete = None
                 tool_rounds = 0
+                tool_limit_hit = False
                 tool_log: list[dict] = []
                 try:
                     with self.pool.acquire(model.sha256, model.file_path, decision.plan, decision.mmproj) as engine:
@@ -288,8 +289,17 @@ class ChatService:
                                     calls.append(ev.tool_call)
                                 elif ev.kind == "done":
                                     usage, timings, finish = ev.usage, ev.timings, ev.finish_reason
-                            if not (calls and tools and tool_rounds < MAX_TOOL_ROUNDS and not inner.cancelled):
+                            if not (calls and tools and not inner.cancelled):
                                 break
+                            if tool_rounds >= MAX_TOOL_ROUNDS:
+                                # limite de rodadas: em vez de terminar sem resposta, uma última passada SEM
+                                # ferramentas, para concluir com os resultados que já voltaram
+                                convo = convo + [ChatMessage("user", TOOL_LIMIT_NOTE)]
+                                params = replace(params, tools=None)
+                                tools = None
+                                tool_limit_hit = True
+                                parts.clear()
+                                continue
                             # ciclo agente: executa as ferramentas fora do modelo e devolve os resultados
                             tool_rounds += 1
                             api_calls = []
@@ -362,7 +372,7 @@ class ChatService:
                                     "reasoning_s": round(meter.elapsed(), 1) if meter.events else 0.0,
                                     "reasoning_exceeded": meter.exceeded})
                 if tool_log:
-                    metrics.update({"tool_calls": len(tool_log), "tools": tool_log})
+                    metrics.update({"tool_calls": len(tool_log), "tools": tool_log, "tool_limit": tool_limit_hit})
                 if summarized:
                     metrics.update({"answer_mode": "resumida", "passes": 2, "summarized_reason": summarized})
                 if inner.cancelled and inner.reason == "timeout":
@@ -577,6 +587,8 @@ _EFFORT_UP = {"low": "medium", "medium": "high", "high": "high"}
 
 
 MAX_TOOL_ROUNDS = 4
+TOOL_LIMIT_NOTE = ("Limite de chamadas de ferramenta atingido. Responda agora, em texto, usando só os resultados "
+                   "das ferramentas que você já recebeu; se faltar algo, diga o que não foi conferido.")
 TOOLS_NOTE = ("Você tem ferramentas de verificação: 'calcular' (contas exatas, semântica de C e de registradores) "
               "e 'simular_x86' (executa assembly com valores concretos). Use-as para conferir números e código "
               "ANTES de concluir, inclusive casos de borda; baseie a resposta no resultado delas e diga o que "

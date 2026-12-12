@@ -149,3 +149,31 @@ def test_tools_not_sent_for_plain_chat(ctx_factory, monkeypatch):
     ctx = ctx_factory(engine=eng)
     list(ctx.chat.chat("bom dia, tudo bem?", mode="instantaneo"))
     assert eng.calls[0][1].tools is None
+
+
+class EndlessToolEngine(ScriptedEngine):
+    """Dupla de teste: enquanto houver ferramentas disponíveis, pede outra; sem ferramentas, responde."""
+
+    def stream_chat(self, messages, params, cancel):
+        self.calls.append((messages, params))
+        if params.tools:
+            yield StreamEvent("tool_call", tool_call={"id": f"c{len(self.calls)}", "name": "calcular",
+                                                      "arguments": json.dumps({"expression": "6*7"})})
+            yield StreamEvent("done", finish_reason="tool_calls")
+            return
+        yield StreamEvent("delta", text="Pelas contas já feitas: 42.")
+        yield StreamEvent("done", finish_reason="stop", usage={"completion_tokens": 6})
+
+
+def test_tool_limit_still_gives_a_final_answer(ctx_factory, monkeypatch):
+    """Regressão (Kaggle 2026-12-12, rac-007): ao esgotar as rodadas de ferramenta a resposta saía VAZIA."""
+    monkeypatch.setitem(PROFILES, "default", PROFILES["qwen2.5"])
+    eng = EndlessToolEngine()
+    ctx = ctx_factory(engine=eng)
+    evs = list(ctx.chat.chat("Quanto é 6*7? Confira com a calculadora.", mode="equilibrado"))
+    text = "".join(e["text"] for e in evs if e["type"] == "delta")
+    assert text == "Pelas contas já feitas: 42."
+    assert evs[-1]["status"] == "succeeded"
+    assert evs[-1]["metrics"]["tool_calls"] == 4  # o limite continua valendo
+    assert eng.calls[-1][1].tools is None  # a última passada é sem ferramentas
+    assert "Responda agora" in eng.calls[-1][0][-1].content
